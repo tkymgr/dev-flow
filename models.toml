@@ -1,0 +1,62 @@
+# Tiers without a provider use Codex, including existing project overrides.
+[tiers.haiku]
+provider = "claude"
+model = "claude-haiku-5-5"
+
+[tiers.sonnet]
+provider = "claude"
+model = "claude-sonnet-5-6"
+
+[tiers.opus]
+provider = "claude"
+model = "claude-opus-5-6"
+
+[tiers.light]
+model = "gpt-6.1-terra"
+effort = "low"
+
+[tiers."standard-low"]
+model = "gpt-6.2-sol"
+effort = "low"
+
+[tiers.standard]
+model = "gpt-6.2-sol"
+effort = "medium"
+
+[tiers."standard-high"]
+model = "gpt-6.2-sol"
+effort = "high"
+
+[tiers.deep]
+model = "gpt-6.3-astra"
+effort = "medium"
+
+[roles]
+intake = "haiku"
+planner = "opus"
+builder = "standard"
+commit-prep = "haiku"
+committer = "haiku"
+artifact-reviewer = "opus"
+
+# Reviewer uses the original difficulty, even after a Builder retry.
+[roles.reviewer]
+default = "standard"
+
+[roles.reviewer.levels]
+"単純" = "standard-low"
+"軽め" = "standard-low"
+"通常" = "standard"
+"重め" = "standard"
+"難解" = "deep"
+
+[difficulty]
+roles = ["builder"]
+escalation = ["light", "standard-low", "standard", "standard-high", "deep"]
+
+[difficulty.levels]
+"単純" = "light"
+"軽め" = "standard-low"
+"通常" = "standard"
+"重め" = "standard-high"
+"難解" = "deep"

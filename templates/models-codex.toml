@@ -1,0 +1,9 @@
+# 全工程で Codex を使う。Builder は難易度に応じて選ぶ。
+[roles]
+intake = "light"
+planner = "standard"
+builder = "standard"
+reviewer = "deep"
+commit-prep = "light"
+committer = "light"
+artifact-reviewer = "deep"

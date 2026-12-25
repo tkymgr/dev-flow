@@ -1,0 +1,20 @@
+# 受付・コミット関連を軽量化し、実装を Claude Code、実装レビューを Codex にする。
+[roles]
+intake = "haiku"
+planner = "sonnet"
+builder = "sonnet"
+reviewer = "deep"
+commit-prep = "haiku"
+committer = "haiku"
+artifact-reviewer = "opus"
+
+[difficulty]
+roles = ["builder"]
+escalation = ["sonnet", "opus"]
+
+[difficulty.levels]
+"単純" = "sonnet"
+"軽め" = "sonnet"
+"通常" = "sonnet"
+"重め" = "opus"
+"難解" = "opus"

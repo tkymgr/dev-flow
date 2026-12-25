@@ -1,0 +1,12 @@
+# 全工程で Claude Code を使う。Builder は難易度にかかわらず Sonnet。
+[roles]
+intake = "sonnet"
+planner = "opus"
+builder = "sonnet"
+reviewer = "opus"
+commit-prep = "sonnet"
+committer = "sonnet"
+artifact-reviewer = "opus"
+
+[difficulty]
+roles = []
