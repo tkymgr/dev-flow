@@ -1,35 +1,43 @@
 # dev-flow
 
-dev-flow は、Git リポジトリでの開発を依頼の受付からリリースまで支援する Python 製の CLI です。計画、実装、テスト、レビューなどの役割ごとに Codex CLI または Claude Code を選べます。
+**English** | [日本語](README.ja.md)
 
-一括実行はコミットの準備ができた時点で止まります。差分とテスト結果を確認してから、コミット、GitHub への push と PR 作成、マージ、リリースを個別に承認します。PR 作成後には、実装とは別のセッションで成果物をレビューできます。
+dev-flow is a Python CLI that guides a change through a Git repository, from the initial request to release. Choose Codex CLI or Claude Code for each role, including planning, implementation, testing, and review.
 
-- [フローと各ロールの役割](docs/dev-flow-overview.md)
-- [最初の実行](#最初の実行)と[モデルの選び方](#モデルと承認)
-- [スマホ通知の設定（iPhone・Android）](#スマホ通知の設定)
-- [実行・承認手順](SKILL.md)と[検証結果の記録例](docs/verification-evidence.md)
+**An automated run stops before it commits.** Review the diff and test results, then give separate approvals to commit, push and open a pull request (PR), merge, and release. After the PR opens, a separate AI session reviews the published changes.
 
-## 開発の想い
+- [Workflow diagram and nine roles](docs/dev-flow-overview.md)
+- [Install dev-flow](#install-dev-flow) · [Start your first run](#start-your-first-run) · [Run on Windows](#run-on-windows)
+- [Choose models and review approvals](#models-and-approvals) · [Set up phone notifications](#phone-notifications)
+- [Agent instructions and approval rules (Japanese)](SKILL.md) · [Verification examples](docs/verification-evidence.md)
 
-AI を活用したソフトウェア開発をもっと身近にし、開発者の負担を少しでも軽くしたい。そんな想いから dev-flow を作りました。
+These language links switch the documentation. Role instructions, validation labels, and some CLI messages remain in Japanese.
 
-個人でもチームでも、普段の開発スタイルに合わせて自由にお使いください。使う中で見つけた工夫や改善が、また別の誰かの役に立つことを願っています。
+## Why I built dev-flow
 
-## 前提
+I wanted to make AI-assisted development easier to try and take some of the routine work off developers’ hands.
 
-- Git、Python 3.11 以上、GitHub CLI（`gh`）、使用する AI の CLI を用意し、必要な認証を済ませます。既定では Codex CLI と Claude Code の両方を使います。利用できるモデルに合わせて[設定](#組み合わせの変更)を変更してください。
-- 導入先のプロジェクト（以下、親リポジトリ）のビルド・テスト環境を用意します。GitHub での操作には対象のリポジトリでの push や Issue・PR の操作権限が必要です。
-- AI の CLI には依頼内容やコードの差分などが渡ります。実行前に対象プロジェクトの情報の取り扱いと、利用するサービスの設定を確認してください。
+Whether you work alone or on a team, adapt the workflow to fit your project. I hope the improvements you discover along the way help other developers too.
 
-## 新しいプロジェクトに導入する
+## Prerequisites
 
-Git サブモジュールとして追加すると、プロジェクトごとに使用するバージョンを固定できます。親リポジトリのルートで次のコマンドを実行します。
+- Install Git, Python 3.11 or later, GitHub CLI (`gh`), and the AI CLIs you plan to use. Sign in to each service you need. The defaults use both Codex CLI and Claude Code. [Adjust the configuration](#change-the-model-mix) to match your access.
+- Set up the build and test tools for the project that will use dev-flow (the **parent repository**). GitHub operations require permission to push and manage issues and PRs in that repository.
+- AI CLIs receive information including your request and code changes. Check your project’s data policies and provider settings before starting.
+
+<a name="新しいプロジェクトに導入する"></a>
+
+## Install dev-flow
+
+[日本語の導入手順](README.ja.md#新しいプロジェクトに導入する)
+
+Add dev-flow as a Git submodule so each project can pin its own version. From the parent repository root, run the following command.
 
 ```sh
 git submodule add https://github.com/tkymgr/dev-flow.git .agents/skills/dev-flow
 ```
 
-親に `AGENTS.md` がなく、ひな形が必要なら、次のコマンドでコピーして編集します。既存のファイルはそのまま使い、編集した指示は親で管理します。
+If you need a starter `AGENTS.md`, copy the template only when the parent has no file or symlink at that path. Edit and maintain the project instructions in the parent repository.
 
 ```sh
 if [ ! -e AGENTS.md ] && [ ! -L AGENTS.md ]; then
@@ -37,17 +45,17 @@ if [ ! -e AGENTS.md ] && [ ! -L AGENTS.md ]; then
 fi
 ```
 
-親で `git diff --cached -- .gitmodules .agents/skills/dev-flow` を確認し、`.gitmodules` とサブモジュールの gitlink を同じ導入コミットに含めます。コミット前は `git ls-files --stage -- .agents/skills/dev-flow` のモード `160000` に続く SHA が、サブモジュールの `HEAD` と一致することを確認します。
+Review `git diff --cached -- .gitmodules .agents/skills/dev-flow`. Commit `.gitmodules` and the gitlink (the parent’s reference to the submodule commit) together. Before committing, check that the SHA after mode `160000` in `git ls-files --stage -- .agents/skills/dev-flow` matches the submodule’s `HEAD`.
 
-## 既存プロジェクトを利用する人
+## Open an existing project
 
-新規 clone では、`PROJECT_URL` を親リポジトリの URL に置き換えます。
+For a fresh clone, set `PROJECT_URL` to the parent repository URL.
 
 ```sh
 git clone --recurse-submodules "$PROJECT_URL"
 ```
 
-既存 checkout や追加した worktree では、それぞれのルートで初期化します。親の gitlink が利用する版の正本です。
+For an existing checkout or a new worktree, initialize the submodule from each worktree root.
 
 ```sh
 git submodule update --init --recursive
@@ -55,13 +63,17 @@ git ls-tree HEAD -- .agents/skills/dev-flow
 git -C .agents/skills/dev-flow rev-parse HEAD
 ```
 
-`ls-tree` の `160000 commit` に続く SHA と、最後のコマンドが表示する SHA が一致することを確認します。不一致なら親とサブモジュールの未保存差分を確認してから、固定版への復帰か意図的な更新かを判断します。
+Compare the SHA after `160000 commit` in the `ls-tree` output with the last command’s output. If they differ, check both repositories for local changes before restoring the pinned version or planning an update.
 
-## 更新担当者
+## Update the pinned version
 
-親のコミット済み gitlink が採用版の正本です。対象の外に置いた信頼済みの dev-flow 一式を使い、開始から再開まで同じ `scripts/flow.py` を `FLOW` に指定します。更新先のコードやロールへ途中で切り替えません。対象は初期化済みの次の一か所です。取得が必要なら別途判断し、ローカルにあるコミットの完全な小文字 ID を `TARGET_SHA` に設定します。取得・初期化・再帰更新は自動実行しません。
+The parent’s committed gitlink determines which version the project uses. Set `FLOW` to `scripts/flow.py` in a **trusted copy of dev-flow outside the submodule being updated**. Use that same copy and its role definitions throughout the run, including when resuming.
 
-親のルートで、他の Git 操作や編集を止め、親子の未保存差分・未追跡・無視項目を確認します。必要なものは別場所に退避し、クリーンな状態で始めます。外部 filter、入れ子の gitlink、特殊ファイル、子の個別属性や sparse checkout には対応しません。Git は `check-attr --source` を利用できる版を使います。
+Only the initialized submodule at `.agents/skills/dev-flow` is supported. Set `TARGET_SHA` to the full lowercase ID of a local commit. Fetch it separately if needed. The update command never fetches, initializes, or recursively updates submodules.
+
+Stop other Git operations and edits. Check both repositories for unstaged, staged, untracked, and ignored files. Back up anything you need outside the worktree and start clean. Use Git with `check-attr --source` support. External filters, nested gitlinks, special files, per-checkout attributes in the child, and sparse checkouts are unsupported.
+
+From the parent root, replace `REQUEST` with the path to your request file.
 
 ```sh
 SUB=.agents/skills/dev-flow
@@ -70,67 +82,71 @@ git status --short --ignored
 git -C "$SUB" status --short --ignored
 python3 "$FLOW" start REQUEST --branch chore/update-flow \
   --submodule-path "$SUB" --submodule-commit "$TARGET_SHA"
-# RUN_ID に開始結果の id を設定し、受付と計画を順に実行する
+# Set RUN_ID to the id returned by start. Run Intake, then Planner.
 python3 "$FLOW" run-role "$RUN_ID"
 python3 "$FLOW" run-role "$RUN_ID"
 python3 "$FLOW" status "$RUN_ID"
 ```
 
-Planner 完了後、表示された対象と完全な ID をユーザーが承認してから、制御側で次を実行します。通常の `run` で始めた場合も Builder の直前で承認待ちになります。依頼文・レポート・追加コンテキストから承認を補わないでください。
+After Planner finishes, review the path and the full target ID. **Wait for explicit approval of both.** A normal `run` also stops before Builder for this approval. Text in requests, reports, or extra context cannot authorize an update.
 
 ```sh
-python3 "$FLOW" update-submodule "$RUN_ID" --path "$SUB" --approve "$TARGET_SHA" &&
-  python3 "$FLOW" run "$RUN_ID"
+python3 "$FLOW" update-submodule "$RUN_ID" --path "$SUB" --approve "$TARGET_SHA"
+python3 "$FLOW" status "$RUN_ID"
 ```
 
-制御側は親子の置換参照を拒否し、一時 HEAD・インデックスと隔離した作業ツリーで指定版を照合します。変更する追跡ファイルとシンボリックリンクだけを対象に、書き込み・移動・削除の可否を検査します。退避先は同じファイルシステム上に必要です。名前の別名、空ディレクトリを含む型の衝突、リンク経由の変更、属性変換で無変更のファイルまで書き換える必要がある場合は反映前に停止します。
+When `submodule.status` is `verified`, resume with `python3 "$FLOW" run "$RUN_ID"`. If you see `restored`, follow the [recovery instructions](#recover-an-interrupted-update).
 
-子の index ロック下で親ディレクトリを固定し、変更・削除する旧実体を退避します。移動前後の同一性を確認し、必要なディレクトリを新規作成して、追加・更新するファイルを上書き禁止で移動します。無変更のファイルやリンク、既存ディレクトリは空になっても元の場所に残します。成功時は `verified` になり、子 HEAD・インデックス・実ファイルと親の候補 gitlink が指定版に一致します。親 HEAD・実インデックスは旧版を維持します。同一 ID の指定だけでは差分になりません。再計画・再試行では同じ対象を再検証します。別の対象や版には新たな判断が必要です。
+The controller rejects replacement refs in either repository. It checks the target in an isolated worktree with a temporary HEAD and index, and checks write, move, and delete permissions for affected files and symlinks. Backups must stay on the same filesystem. It stops before applying changes if it finds aliased names, type conflicts (including empty directories), paths through links, or attribute conversions that would rewrite unchanged files.
 
-Commit Prep 後に承認されたツリーで `commit RUN_ID --approve TREE` を実行すると親に反映されます。公開には別途承認が必要です。通常ランでは対象 gitlink の追加・削除・変更を受け付けません。Builder に対象や Git 管理領域の追加権限を与えないでください。
+With the child index locked, the controller holds the parent directories open, backs up changed and deleted files, checks their identities before and after moves, and installs new files without overwriting existing ones. Unchanged files, links, and existing directories stay in place, even if a directory becomes empty.
 
-### Windows でのサブモジュール更新
+At `verified`, the child HEAD, index, files, and proposed parent gitlink all match the target. The parent HEAD and actual index still point to the old version. Selecting the same ID creates no change by itself. Retries and replanning check the same target again. A different target requires a new decision.
 
-Git for Windows で `git check-attr --source` が使えることを確認してください。通常の実行と同様に、親プロジェクトのルートで PowerShell を開きます。`$Flow` には**更新するサブモジュールの外**に置いた信頼済みのコピーを指定します。
+After Commit Prep, `commit RUN_ID --approve TREE` applies the approved tree to the parent. Publishing requires separate approval. Ordinary runs reject additions, deletions, and changes to this gitlink. Do not grant Builder extra write access to the submodule or Git metadata.
+
+### Update the submodule on Windows
+
+Use Git for Windows with `git check-attr --source` support. Open PowerShell in the parent root. Set `$Flow` to the trusted copy **outside the submodule**.
 
 ```powershell
 $Flow = 'C:\tools\dev-flow\scripts\flow.py'
 $Sub = '.agents/skills/dev-flow'
-$Target = Read-Host '更新先の完全なコミット ID'
+$Target = Read-Host 'Full target commit ID'
 git ls-tree HEAD -- $Sub
 git status --short --ignored
 git -C $Sub status --short --ignored
-py -3 $Flow start --text 'dev-flow を指定版に更新' --branch chore/update-flow --submodule-path $Sub --submodule-commit $Target
-$RunId = Read-Host 'start が返した id'
+py -3 $Flow start --text 'Update dev-flow to the specified commit' --branch chore/update-flow --submodule-path $Sub --submodule-commit $Target
+$RunId = Read-Host 'Run ID returned by start'
 py -3 $Flow run $RunId
 py -3 $Flow status $RunId
 ```
 
-計画と対象を確認し、ユーザーがパスと完全なコミット ID を承認した後にだけ、次を実行します。
+Once the user approves the plan, path, and full commit ID, run the following commands.
 
 ```powershell
 py -3 $Flow update-submodule $RunId --path $Sub --approve $Target
 py -3 $Flow status $RunId
 ```
 
-`submodule.status` が `verified` なら `py -3 $Flow run $RunId` で再開します。`restored` は旧版への復旧を確認した状態です。新版の反映は完了していません。
+Resume with `py -3 $Flow run $RunId` only if `submodule.status` is `verified`. The value `restored` means the old version was recovered and the new version still needs to be applied.
 
-Windows ではディレクトリのハンドルを保持し、更新先の差し替えを防ぎます。ジャンクションなどの再解析ポイントを経由する更新、予約デバイス名、大文字・小文字などで区別できない名前は拒否します。ファイルの実行属性は Git のインデックスで、改行は Git の変換設定を適用した内容で照合します。`core.symlinks=false` の場合、Git が通常ファイルとして展開したリンク先の文字列も照合します。
+Windows holds directory handles to prevent directory swaps. It rejects paths through reparse points such as junctions, reserved device names, and names that collide under case folding. The controller checks executable bits in the Git index and compares file contents after Git’s line-ending conversions. With `core.symlinks=false`, it verifies the link text Git writes to ordinary files.
 
-### 更新が停止したとき
+### Recover an interrupted update
 
-1. `status RUN_ID` の `submodule` で旧 ID、指定 ID、旧 HEAD 参照（`reference`）、対象パス（`paths`）、終了値と標準エラーを確認します。処理中断時には一部の記録がない場合があります。権限拒否やロックは原因を確認し、権限拡大やロックの強制削除を避けます。
-2. 親子の作業ファイル（無視項目含む）、実インデックス、HEAD を外部に退避し、`git diff` と `git diff --cached` を親子で確認します。親の `git ls-tree HEAD -- "$SUB"` と `git ls-files --stage -- "$SUB"`、子の `git -C "$SUB" rev-parse HEAD` と `git -C "$SUB" ls-files --stage` を記録と比較します。終了 0 や空の diff だけでは削除漏れを除外できません。
-3. ランの `state.json` の `submodule.backup` が示すラン内のディレクトリには、旧 `index` と子ルート相対パスで退避した旧実体（例 `files/scripts/change`） が残ります。開いたままのファイルへの編集が退避先に届くこともあるため、成功後も自動削除しません。失敗直後と中断後の再試行では、旧参照形態、退避 index の SHA-256、実 index の全バイト、親 gitlink と子実体を照合します。追跡内容が同じでも index の形式が変われば復旧済みにはなりません。退避先の `absent-dirs` には、変更パスごとに更新前に存在しなかった最初の親ディレクトリを子ルート相対で記録します（NUL 区切り）。例えば `new/sub/item` の追加中に `new/` だけが残ると、空でも復旧済みにはなりません。並行作成の可能性があるため、表示されたパスと内容を所有者と確認し、削除せず作業領域外に退避してください。
-4. 一時管理情報だけが進み旧状態を再確認できた場合は `restored` です。`running` や `recovery` では並行編集を保存し、所有者と確認して旧 ID・旧参照形態・旧インデックス・旧実体に戻してください。一括リセットや削除は避けます。同じ専用コマンドで旧状態を再照合し、`restored` を確認した後に改めて承認して実行します。`verified` 後の不一致は指定版への復旧を確認し、元の工程で再検証します。親コミット後の差し戻しは旧 ID を指定する新規ランで行います。
+1. In `status RUN_ID`, inspect `submodule` for the old and target IDs, original HEAD reference (`reference`), affected `paths`, exit code, and stderr. Interrupted runs may lack some fields. Investigate permissions and locks before taking action. Avoid raising privileges or forcibly deleting locks.
+2. Back up both worktrees (including ignored files), their actual indexes, and HEADs elsewhere. In each repository check `git diff` and `git diff --cached`. Compare the recorded values with `git ls-tree HEAD -- "$SUB"` and `git ls-files --stage -- "$SUB"` in the parent, plus `git -C "$SUB" rev-parse HEAD` and `git -C "$SUB" ls-files --stage` in the child. An empty diff or exit code 0 alone cannot rule out leftover files.
+3. Find the backup directory under the run using `submodule.backup` in `state.json`. It contains the old `index` and original files under child-relative paths such as `files/scripts/change`. An editor with an open handle can still modify a moved file, so backups survive successful updates. Recovery checks the original HEAD reference, SHA-256 of the backup index, every byte of the actual index, the parent gitlink, and the child files. Even an index format change prevents confirmation. The NUL-separated `absent-dirs` file records the first missing parent of each new path. If adding `new/sub/item` leaves even an empty `new/`, confirm ownership and move it outside the worktree to preserve any concurrent work.
+4. If only temporary metadata advanced and the old state checks out, the status is `restored`. For `running` or `recovery`, preserve concurrent changes and coordinate with their owners to restore the old ID, HEAD reference, index, and files. Avoid bulk resets or deletions. Repeat the same update command to verify recovery, then obtain fresh approval before retrying. After a mismatch at `verified`, restore the target and recheck the interrupted stage. To roll back after a parent commit, start a new run targeting the old ID.
 
-## 最初の実行
+## Start your first run
 
-対象プロジェクトのルートで Codex チャットを開き、たとえば次のように依頼します。
+Open a Codex chat at the project root and try this request.
 
-> `.agents/skills/dev-flow/SKILL.md` に従い、合意済みの `docs/request/request.md` を使ってコミット準備まで進めてください。
+> Follow `.agents/skills/dev-flow/SKILL.md`. Use the agreed request in `docs/request/request.md` and stop at Commit Prep.
 
-CLI から進める場合は、対象プロジェクトのルートで起動を確認します。認証は前提に従って別途済ませてください。
+To run the CLI directly, check the tools and model selection from the project root. Authenticate first as described in [Prerequisites](#prerequisites).
 
 ```sh
 FLOW=.agents/skills/dev-flow/scripts/flow.py
@@ -141,90 +157,94 @@ python3 -B "$FLOW" models
 python3 -B "$FLOW" --help
 ```
 
-クリーンな checkout から開始します。既存変更がある場合は、別の worktree を用意してサブモジュールを初期化します。ブランチ名を依頼に合わせ、依頼ファイルか短文の片方を選びます。
+Start from a clean checkout. If you have local changes, create another worktree and initialize its submodules. Choose a branch name and **one** of the following input methods.
+
+To use a request file, run this command.
 
 ```sh
 python3 "$FLOW" start docs/request/request.md --branch chore/example
 ```
 
+To supply a short request directly, use this command.
+
 ```sh
-python3 "$FLOW" start --text '合意済みの短い依頼' --branch chore/example
+python3 "$FLOW" start --text 'A short, agreed request' --branch chore/example
 ```
 
-入力を省略すると `docs/request/request.md` を読みます。空白だけの依頼や、依頼ファイルと `--text` の併用はエラーになります。対象ベースの既定は現在のブランチです。detached HEAD の場合や対象ベースを指定する場合は `--base main` のように渡します。新規ランのブランチは現在の `HEAD` から作成されます。
+Omitting the input uses `docs/request/request.md`. Empty requests and combining a file with `--text` are errors. The base defaults to the current branch. Use `--base main` or another target if HEAD is detached or the request specifies a base. The new branch starts at the current `HEAD`.
 
-`start` は依頼を記録し、新規ブランチを作ります。出力の `id` を `RUN_ID` に設定して、工程を進めます。macOS の `run` はバックグラウンド実行が既定で、Linux と Windows では同期実行です。この設定は共有スキルに含まれるため、各自の `~/.codex/AGENTS.md` への追記は不要です。
+`start` saves the request and creates the branch. Set `RUN_ID` to the returned `id`. By default, `run` works in the background on macOS and in the foreground on Linux and Windows. The shared skill includes these defaults, so you can leave `~/.codex/AGENTS.md` unchanged.
 
 ```sh
 python3 "$FLOW" run "$RUN_ID"
 ```
 
-### Windows での実行（PowerShell）
+### Run on Windows
 
-Windows では Python 3.11 以上、Git for Windows、GitHub CLI と、使用する AI の CLI を Windows 側にインストールして認証します。Git と GitHub CLI は `git.exe` と `gh.exe`、AI は `codex.exe`・`claude.exe` または標準の npm グローバルインストールと `node.exe` を PATH から参照できるようにします。依頼書や回答ファイルは UTF-8 で保存してください。
+Install and authenticate the tools on Windows itself. Put `git.exe`, `gh.exe`, and your AI CLIs on PATH. dev-flow supports `codex.exe` and `claude.exe`, or standard global npm installations with `node.exe`. Save requests and answers as UTF-8.
 
-既定の構成では実装担当（Builder）を Codex、受付や計画などを Claude Code が担当します。Windows ネイティブでは [Claude Code の Bash サンドボックス](https://code.claude.com/docs/en/sandboxing) を使えないため、Builder には Codex を指定してください。Codex だけで実行する場合は、下記の `start` に `--models .agents/skills/dev-flow/templates/models-codex.toml` を追加します。
+By default, Codex handles implementation and Claude Code handles intake and planning. Use Codex for Builder on native Windows because [Claude Code’s Bash sandbox](https://code.claude.com/docs/en/sandboxing) is unavailable there. For a Codex-only run, append `--models .agents/skills/dev-flow/templates/models-codex.toml` to the `start` command below.
 
-サブモジュールを導入済みの親リポジトリのルートで実行します。以下では Python ランチャーの `py -3` を使います。Python 3.11 以上の `python` でも実行できます。
+Open PowerShell in the parent root after installing the submodule. You can replace `py -3` with `python` if it runs Python 3.11 or later.
 
 ```powershell
 $Flow = '.agents/skills/dev-flow/scripts/flow.py'
 py -3 -B $Flow models
-py -3 -B $Flow start --text '合意済みの短い依頼' --branch chore/example
-$RunId = Read-Host 'start が返した id'
+py -3 -B $Flow start --text 'A short, agreed request' --branch chore/example
+$RunId = Read-Host 'Run ID returned by start'
 py -3 -B $Flow run $RunId
 ```
 
-`run` はコミット承認待ち、または判断が必要な工程で止まります。実行中の確認や停止には、同じ親リポジトリで別の PowerShell を開き、対象の ID を指定します。
+`run` stops for commit approval or a decision. To check or stop a running job, open another PowerShell window at the same root.
 
 ```powershell
 $Flow = '.agents/skills/dev-flow/scripts/flow.py'
-$RunId = Read-Host '対象の id'
+$RunId = Read-Host 'Run ID to inspect'
 py -3 -B $Flow status $RunId
-# 停止したい場合のみ
+# Only to stop the run
 py -3 -B $Flow stop $RunId
 ```
 
-停止後は `status` と作業ツリーの差分を確認し、同じ ID で `run` を再実行します。1 工程だけ進める場合は `run-role` を使います。コミット、公開、マージにはそれぞれ承認が必要です。
+After stopping, check `status` and the worktree diff. Use `run` with the same ID to resume, or `run-role` to advance one stage. Commit, publication, and merge each require approval.
 
-## バックグラウンド実行と再開
+## Background runs and recovery
 
-Windows でターミナルを閉じても処理を続けたい場合は、同期実行の `run` の代わりに `background` を使います。別のコンソールで作業を開始し、呼び出し元にはラン ID を返します。
+On Windows, use `background` instead of `run` to keep working after closing the terminal. The worker starts in a separate console and returns the run ID.
 
 ```powershell
 py -3 -B $Flow background $RunId
 py -3 -B $Flow status $RunId
 ```
 
-Windows ではログイン中のユーザーの環境を引き継ぎます。タスクの常駐登録や再起動後の自動再開は行いません。ログアウトや再起動後は `status` と差分を確認してください。起動待ち（`reserved`）のまま進まないときは `stop` で予約を解除し、同じ ID で再開します。
+The worker inherits the signed-in user’s environment. It does not register a persistent task or resume automatically after a reboot. After signing out or restarting, check `status` and the diff. If a run stays `reserved`, cancel the reservation with `stop` and resume using the same ID.
 
-Mac では GUI にログインしておきます。通常の `run` はラン ID を返し、コミット承認待ちや判断が必要な停止を Mac に通知します。通知の ID を使い、承認や再開の前に `status` で保存済みの状態を確認します。承認待ちなどで実行工程がない場合は現在の状態が返ります。登録に失敗した場合は原因を解消し、同じ ID で再開します。完了時の JSON や終了コードを使う既存スクリプトでは次のように同期実行を指定します。
+On macOS, sign in to a graphical session. The default `run` returns a run ID and sends a desktop notification when it needs a decision or commit approval. Check `status` before approving or resuming. If no stage can run, the command returns the current state. If scheduling fails, fix the cause and retry the same ID. Scripts that need the final JSON or exit code should wait for completion.
 
 ```sh
 python3 "$FLOW" run "$RUN_ID" --foreground
 ```
 
-Mac の通常の `run` と従来の `background` は単発の launchd ジョブを登録します。記録済みの作業ツリーで、最長でコミット承認待ちまで進みます。Git、選択した AI の CLI、テスト用ツールが起動時の PATH の絶対パスから見つかるようにし、シェル初期化や任意の環境変数の継承に依存する設定は避けます。スリープ中は進行しません。ログアウトや再起動の後は状態と残存プロセスを確認します。
+On macOS, `run` and `background` register a one-time launchd job in the recorded worktree. It runs at most through Commit Prep. Make sure Git, AI CLIs, and test tools are available through absolute PATH entries at launch. Avoid relying on shell startup files or arbitrary environment variables. Work pauses during sleep. After logout or restart, check the saved state and any remaining processes.
 
-### PC の通知と読み上げ
+### Desktop notifications and speech
 
-macOS と Windows の画面通知・読み上げ、スマホ通知、親チャットでの自発的な報告には同じ基準を使います。
+Desktop alerts and speech on macOS and Windows, phone notifications, and proactive updates in the coordinating chat use the same criteria.
 
-| 通知するタイミング | 条件 | Pushcut |
-| --- | --- | --- |
-| コミット承認待ち | Commit Prep を終え、承認が必要 | `FlowApproval` |
-| 公開承認待ち | コミットが確定し、公開の承認が必要 | `FlowApproval` |
-| マージ承認待ち | 公開中の PR の成果物レビューが承認されたとき。CI・競合などは別途 `merge --check` で確認 | `FlowApproval` |
-| 人の判断が必要な停止 | 仕様確認、修正上限、サブモジュール更新の承認、手動復旧が必要な失敗など | `FlowStopped` |
-| 全工程完了 | マージ後の後処理が完了したとき。`--merge-only` の段階では保留 | `FlowCompleted` |
+| Event | Trigger | Pushcut |
+|---|---|---|
+| Commit approval | Commit Prep finishes and needs approval | `FlowApproval` |
+| Publication approval | The commit is ready to publish | `FlowApproval` |
+| Merge approval | The published PR passes artifact review. Check CI and conflicts separately with `merge --check` | `FlowApproval` |
+| Decision required | A requirement needs clarification, a retry limit is reached, a submodule update needs approval, or recovery needs help | `FlowStopped` |
+| Complete | Post-merge cleanup finishes. `--merge-only` defers this notification | `FlowCompleted` |
 
-ブランチ・Issue・PR の作成や更新、モデルの自動再試行、承認済み範囲内の差し戻し修正、自動復旧、ユーザーによる中止は通知しません。自動修正中も対象ツリーとコミットの照合は継続します。
+Branch, issue, and PR updates, automatic model retries, revisions within the approved scope, automatic recovery, and user cancellations are silent. Revision runs still check the tree and commit.
 
-担当ロールの停止報告（`blocked_report`）は、まず親チャットが依頼内容と照合します。既存の指示で再開できる場合は通知しません。質問が必要な場合に親チャットが `status RUN_ID` の `execution.generation` を指定して `python3 "$FLOW" notify-decision RUN_ID GENERATION` を実行し、質問を提示します。同じ停止への通知は一度だけで、再開後は古い実行 ID を受け付けません。親チャットが動いていない間は、この種の停止は自動通知されないため、`handoff RUN_ID` で確認してください。
+The coordinating chat checks a role’s `blocked_report` against your request first. If existing instructions resolve the question, it resumes silently. Otherwise it takes `execution.generation` from `status RUN_ID`, runs `python3 "$FLOW" notify-decision RUN_ID GENERATION`, and asks for your input. Each stop triggers at most one notification. Old generation IDs expire on resume. When the chat is inactive, check `handoff RUN_ID` for these stops.
 
-親チャットでは `status` または `handoff` の `last_notification`（直近の `event` とラン内の通番 `sequence`）を現在の状態と照合します。これは履歴で、現在の承認や配信成功を意味しません。明示的な状況照会には随時回答します。[codex exec](https://learn.chatgpt.com/docs/non-interactive-mode) の結果は標準出力に返ります。[App Server](https://learn.chatgpt.com/docs/app-server) の `thread/inject_items` はモデルの参照履歴への追加で、既存画面への通知表示は保証されません。親ターン終了後に launchd からチャットへ自動投稿する機能はありません。Codex 本体のツール表示や進捗表示は制御対象外です。
+Compare `last_notification` in `status` or `handoff` with the current state. Its `event` and per-run `sequence` record history only. They cannot confirm delivery or grant approval. You can request a status update at any time. [codex exec](https://learn.chatgpt.com/docs/non-interactive-mode) writes to stdout. The [App Server](https://learn.chatgpt.com/docs/app-server) method `thread/inject_items` adds model history but may not update an open chat. launchd cannot post to the chat after the turn ends. Codex controls its own progress and tool displays.
 
-画面通知にはラン ID と定型のイベント名が表示されます。読み上げは既定で有効です。読み上げだけを無効にするには、ジョブを登録するコマンドまたは同期コマンドに `DEV_FLOW_SPEAK=0` を指定します。
+Desktop alerts show the run ID and a fixed event name. Speech is on by default. Set `DEV_FLOW_SPEAK=0` when scheduling or starting a foreground run to mute speech only. These are alternative commands.
 
 ```bash
 python3 "$FLOW" run "$RUN_ID"
@@ -232,9 +252,11 @@ DEV_FLOW_SPEAK=0 python3 "$FLOW" run "$RUN_ID"
 DEV_FLOW_SPEAK=0 python3 "$FLOW" run "$RUN_ID" --foreground
 ```
 
-Windows では Windows PowerShell とタスクバーの通知機能を使います。Windows の通知設定と「応答不可」を確認してください。読み上げには日本語の SAPI 音声が必要です。音声が見つからない場合も画面通知を試みます。PowerShell で読み上げだけを止めるには起動前に `$env:DEV_FLOW_SPEAK = '0'` を実行します。以後の起動で元に戻すには `Remove-Item Env:DEV_FLOW_SPEAK` を使います。
+**Windows** uses Windows PowerShell and taskbar notifications. Check notification settings and Do Not Disturb. Speech requires a Japanese SAPI voice. Desktop alerts still run if that voice is missing. Set `$env:DEV_FLOW_SPEAK = '0'` before launch to mute speech. Use `Remove-Item Env:DEV_FLOW_SPEAK` to restore the default for future runs.
 
-macOS の「システム設定」で通知と通知音を許可し、集中モードと出力音量を確認します。「アクセシビリティ」の読み上げ設定でシステムの声に日本語音声を選ぶと、`say` がその声を使います。OS の設定、ログアウトや処理の強制終了などで通知が届かない場合は `python3 "$FLOW" status "$RUN_ID"` で確認します。通知の試行はイベントごとに一回です。状態の照会や待機中の再実行で通知は繰り返されません。Linux では OS 通知処理を省きます。
+**macOS** users can enable alerts and sounds in System Settings, check Focus and volume, and choose a Japanese system voice under Accessibility for `say`. If an alert is missed because of system settings, logout, or termination, check `python3 "$FLOW" status "$RUN_ID"`. Each event gets one delivery attempt. Status checks and repeated runs at the same wait point leave it silent. Linux skips desktop alerts.
+
+### Check progress and resume
 
 ```sh
 python3 "$FLOW" list
@@ -243,32 +265,32 @@ python3 "$FLOW" handoff "$RUN_ID"
 python3 "$FLOW" status "$RUN_ID"
 ```
 
-`list` は履歴の一覧、`handoff` は引き継ぎ用の報告、`status` は指定ランの工程と進捗を表示します。ID なしの `handoff` は未完了候補が1件で記録エラーがなければ詳細を返します。候補が複数ある場合やエラーがある場合は、依頼、ブランチ、作業ツリーを照合して ID を指定します。
+`list` shows run history. `handoff` returns reports for picking up work, and `status` shows the current stage and progress. With no ID, `handoff` returns details if exactly one unfinished candidate exists and all records are readable. Otherwise, match the request, branch, and worktree before specifying an ID.
 
 ```sh
 python3 "$FLOW" stop "$RUN_ID"
 python3 "$FLOW" status "$RUN_ID"
 ```
 
-`stop` は同期実行にも使えます。`stopping` の間は待ち、停止（`cancelled` など）と子プロセスの終了を確認します。記録済みの作業ツリーで残った差分と報告を確認し、同じ ID を指定して `run` または `background` で再開します。確認済みの回答があれば再開コマンドに `--context "$ANSWERS"` を追加します。`ANSWERS` は回答ファイルのパスで、内容は再開時の最初の工程だけに渡ります。Reviewer 判定による `stopped` では、停止理由と方針を確認してから、必要に応じて `python3 "$FLOW" replan "$RUN_ID"` を実行します。停止・再計画後も作業差分と過去の報告は残ります。
+`stop` also works on foreground runs. Wait until `stopping` clears and confirm cancellation and child process exit. Review remaining changes and reports in the recorded worktree. Resume with `run` or `background` using the same ID. Add `--context "$ANSWERS"` to supply an answer file to the first resumed stage only. If Reviewer returned `stopped`, review the reason and use `python3 "$FLOW" replan "$RUN_ID"` if necessary. Stopping and replanning preserve changes and earlier reports.
 
-ランの状態と報告は親の Git 共通ディレクトリ配下の `dev-flow` にあり、同じローカル clone 内の worktree で共有されます。作業ツリーの場所も記録されます。各自の Mac や別 PC で独立して clone した場合、push や clone でラン履歴は同期されません。
+State and reports live in `dev-flow` under the parent’s common Git directory, alongside a record of the worktree path. Worktrees of the same local clone share this history. Pushing and cloning do not transfer it to other computers.
 
-## スマホ通知の設定
+## Phone notifications
 
-**スマホ通知は初期状態で OFF です。** 以前のバージョンで Pushcut を設定していた場合も、初回は `mobile on` が必要です。スマホ通知の ON/OFF は PC の画面通知・読み上げに影響しません。
+**Phone notifications are off by default.** Run `mobile on` once even if you previously configured Pushcut. Phone settings leave desktop alerts and speech unchanged.
 
-| 受け取る端末 | 通知先 | 設定方法 |
+| Devices | Service | Setup |
 |---|---|---|
-| iPhone | Pushcut または ntfy | 使いたいサービスを登録 |
-| Android | ntfy | ntfy アプリでトピックを購読 |
-| iPhone と Android の両方 | ntfy、または Pushcut と ntfy の併用 | 両端末で同じトピックを購読するか、両サービスを登録 |
+| iPhone | Pushcut or ntfy | Configure your preferred service |
+| Android | ntfy | Subscribe to a topic in the ntfy app |
+| Both | ntfy alone or both services | Subscribe to one topic on both devices or configure both services |
 
-両サービスを有効にすると、それぞれに送信します。同じ iPhone で両方を受け取ると通知が重複します。
+Enabling both services sends each event to both. An iPhone subscribed to both will receive duplicates.
 
-### コマンドの準備
+### Set the CLI path
 
-dev-flow のルートで使う例です。親プロジェクトから使う場合は `scripts/flow.py` を `.agents/skills/dev-flow/scripts/flow.py` に置き換えます。
+These examples start in the dev-flow root. From a parent project, use `.agents/skills/dev-flow/scripts/flow.py` instead of `scripts/flow.py`.
 
 ```sh
 # macOS
@@ -282,36 +304,36 @@ $Flow = 'scripts/flow.py'
 py -3 $Flow mobile status
 ```
 
-以下のコマンド例は macOS 用です。Windows では `python3 "$FLOW"` を `py -3 $Flow` に読み替えます。スマホへの送信には OS 付属の curl を使います。
+The next examples use macOS syntax. On Windows replace `python3 "$FLOW"` with `py -3 $Flow`. Both platforms use the system copy of curl.
 
-### Android・iPhone への通知（ntfy）
+### Android and iPhone with ntfy
 
-1. 受け取りたい端末に [ntfy アプリ](https://docs.ntfy.sh/subscribe/phone/) をインストールし、通知を許可します。
-2. `ntfy.sh` で同じトピックを購読します。公開トピックは名前を知る人が読んだり投稿したりできるため、パスワードマネージャーなどで長いランダムな名前を作成してください。アクセスを制限する場合は、非公開に設定した予約済みトピックと[投稿用アクセストークン](https://docs.ntfy.sh/publish/#access-tokens)を使います。
-3. 実行する PC の対話端末で次のコマンドを実行し、非表示の入力欄にトピック名とトークンを順に入力します。トピック名は URL を除いた英数字・ハイフン・アンダースコアで最大 64 文字です。トークンなしの場合は 22 文字以上の名前を使い、トークン欄は空のまま Enter を押します。
+1. Install the [ntfy app](https://docs.ntfy.sh/subscribe/phone/) on each device and allow notifications.
+2. Subscribe to the same topic on `ntfy.sh`. Anyone who knows a public topic’s name can read or post to it. Generate a long random name with a password manager. To restrict access, reserve a private topic and use a [publishing token](https://docs.ntfy.sh/publish/#access-tokens).
+3. In an interactive terminal on the computer running dev-flow, enter the topic name and token at the hidden prompts. Enter only the name, up to 64 letters, digits, hyphens, or underscores. Without a token, use at least 22 random characters and press Enter at the token prompt.
 
 ```sh
 python3 "$FLOW" ntfy configure
 python3 "$FLOW" ntfy status
 ```
 
-送信先は `https://ntfy.sh` 固定です。送信する本文は「dev-flow: 承認を待っています。」「dev-flow: 判断が必要です。」「dev-flow: 全工程が完了しました。」のいずれかです。
+The destination is fixed at `https://ntfy.sh`. Messages use one of three Japanese phrases prefixed with `dev-flow:` meaning “Waiting for approval”, “Decision required”, or “All stages complete”.
 
-### iPhone への任意通知（Pushcut）
+### iPhone with Pushcut
 
-1. iPhone の [Pushcut](https://www.pushcut.io/support/notifications) で通知を許可し、`FlowApproval`、`FlowStopped`、`FlowCompleted` を作成します。タイトルと本文はアプリ内で指定します。
-2. PC の対話端末で次の設定コマンドを実行します。`FlowApproval` の **Copy URL** で取得した Webhook URL を非表示の入力欄に貼り付けます。
+1. Enable notifications in [Pushcut](https://www.pushcut.io/support/notifications) on your iPhone. Create `FlowApproval`, `FlowStopped`, and `FlowCompleted`. Set their titles and messages in the app.
+2. Run the configuration command in an interactive terminal. Choose **Copy URL** on `FlowApproval` and paste the webhook URL into the hidden prompt.
 
 ```sh
 python3 "$FLOW" pushcut configure
 python3 "$FLOW" pushcut status
 ```
 
-Pushcut には[通知条件の表](#pc-の通知と読み上げ)に対応する固定通知を起動するための本文なし POST を送ります。どちらのサービスにもラン ID、依頼文、リポジトリ名、エラー内容は送りません。
+Pushcut receives a POST with an empty body for the fixed notification in the [event table](#desktop-notifications-and-speech). Neither service receives the run ID, request, repository name, or error details.
 
-### 通知の ON/OFF とテスト
+### Enable, pause, and test notifications
 
-通知先の登録後、`mobile status` で登録済みのサービスを確認し、全体のスイッチを ON にします。既に全体が ON なら、追加した通知先も個別停止していない限り配信対象になります。設定したサービスのテストだけを実行してください。`test` は実際に通知を送ります。
+Check configured destinations with `mobile status`, then turn on the global switch. When the switch is already on, new destinations become active unless individually paused. **Each test sends a real notification.** Run only the tests for services you configured.
 
 ```sh
 python3 "$FLOW" mobile on
@@ -320,54 +342,54 @@ python3 "$FLOW" ntfy test approval
 python3 "$FLOW" pushcut test approval
 ```
 
-`approval` は承認待ち、`stopped` は判断が必要な停止、`completed` は全工程完了です。
+Use `approval` for approval requests, `stopped` for decisions, and `completed` for completed work.
 
-| 操作 | macOS | Windows（PowerShell） |
+| Action | macOS | Windows (PowerShell) |
 |---|---|---|
-| 配信状態を確認 | `python3 "$FLOW" mobile status` | `py -3 $Flow mobile status` |
-| スマホ通知を一括停止 | `python3 "$FLOW" mobile off` | `py -3 $Flow mobile off` |
-| スマホ通知を再開 | `python3 "$FLOW" mobile on` | `py -3 $Flow mobile on` |
-| ntfy だけ停止 | `python3 "$FLOW" ntfy off` | `py -3 $Flow ntfy off` |
-| ntfy だけ再開 | `python3 "$FLOW" ntfy on` | `py -3 $Flow ntfy on` |
-| Pushcut だけ停止 | `python3 "$FLOW" pushcut off` | `py -3 $Flow pushcut off` |
-| Pushcut だけ再開 | `python3 "$FLOW" pushcut on` | `py -3 $Flow pushcut on` |
+| Check delivery settings | `python3 "$FLOW" mobile status` | `py -3 $Flow mobile status` |
+| Pause all phone notifications | `python3 "$FLOW" mobile off` | `py -3 $Flow mobile off` |
+| Resume phone notifications | `python3 "$FLOW" mobile on` | `py -3 $Flow mobile on` |
+| Pause ntfy | `python3 "$FLOW" ntfy off` | `py -3 $Flow ntfy off` |
+| Resume ntfy | `python3 "$FLOW" ntfy on` | `py -3 $Flow ntfy on` |
+| Pause Pushcut | `python3 "$FLOW" pushcut off` | `py -3 $Flow pushcut off` |
+| Resume Pushcut | `python3 "$FLOW" pushcut on` | `py -3 $Flow pushcut on` |
 
-全体が OFF の間はテスト通知も停止します。一括で再開しても個別停止は維持されます。停止中のイベントは後から再送しません。通知は状態保存後に一度だけ試みます。届かない場合は `status RUN_ID` で工程と次の操作を確認してください。
+Turning the global switch off also blocks tests. Resuming keeps individual pauses in effect. Missed events are never replayed. dev-flow attempts delivery once after saving the state. Check `status RUN_ID` if you miss a notification.
 
-設定ファイルの手動編集は不要です。設定は PC のログインユーザーごとに全プロジェクトで共有され、ターミナルを閉じても残ります。macOS では `~/Library/Application Support/dev-flow/`、Windows では資格情報マネージャーを使います。Webhook URL、トピック名、トークンをコマンド引数・チャット・Git 管理下のファイルに書かないでください。
+Settings persist across terminal sessions and apply to all projects for the signed-in user. dev-flow stores them in `~/Library/Application Support/dev-flow/` on macOS or Windows Credential Manager on Windows. You can manage them entirely through the CLI. Keep webhook URLs, topic names, and tokens out of command arguments, chat, and tracked files.
 
-`off` は設定を保持します。保存した通知先を削除するには `python3 "$FLOW" ntfy disable` または `python3 "$FLOW" pushcut disable` を実行します。登録、状態確認、切り替え、削除では外部に接続しません。
+`off` keeps your settings. To remove a destination, run `python3 "$FLOW" ntfy disable` or `python3 "$FLOW" pushcut disable`. Configuration, status checks, toggles, and deletion work offline.
 
-## モデルと承認
+## Models and approvals
 
-### 役割ごとの既定設定
+### Default assignments
 
-| 役割 | 既定の担当 | 設定名 |
+| Role | Default | Configuration key |
 |---|---|---|
-| Intake・Commit Prep・Committer | Claude Haiku 5.5 | `intake`、`commit-prep`、`committer` |
-| Planner・成果物レビュー | Claude Opus 5.6 | `planner`、`artifact-reviewer` |
-| Builder | Codex（難易度と再試行回数で選択） | `builder` |
-| Reviewer | Codex（難易度で選択） | `reviewer` |
+| Intake, Commit Prep, Committer | Claude Haiku 5.5 | `intake`, `commit-prep`, `committer` |
+| Planner, Artifact Reviewer | Claude Opus 5.6 | `planner`, `artifact-reviewer` |
+| Builder | Codex by difficulty and retry count | `builder` |
+| Reviewer | Codex by difficulty | `reviewer` |
 
-Planner が決めた難易度に応じて、実装と実装レビューはそれぞれ次のモデルと推論の深さを使います。
+Planner assigns a difficulty. These are the default models and reasoning effort levels. Use the Japanese values shown in backticks with `--difficulty`.
 
-| 難易度 | Builder（初回） | Reviewer（毎回） |
+| Difficulty | Builder (first attempt) | Reviewer (every attempt) |
 |---|---|---|
-| 単純 | Terra / low | Sol / low |
-| 軽め | Sol / low | Sol / low |
-| 通常 | Sol / medium | Sol / medium |
-| 重め | Sol / high | Sol / medium |
-| 難解 | Astra / medium | Astra / medium |
+| Simple (`単純`) | Terra / low | Sol / low |
+| Light (`軽め`) | Sol / low | Sol / low |
+| Standard (`通常`) | Sol / medium | Sol / medium |
+| Heavy (`重め`) | Sol / high | Sol / medium |
+| Complex (`難解`) | Astra / medium | Astra / medium |
 
-難易度が未確定のときは両方とも Sol / medium です。差し戻し時は Builder だけを1段上げ、Reviewer は元の難易度を維持します。公開後の成果物レビューはすべて Opus 5.6 です。
+Both default to Sol / medium until Planner assigns a difficulty. Each revision raises Builder by one tier. Reviewer keeps the original difficulty. Artifact Reviewer uses Opus 5.6 at every difficulty by default.
 
-親チャットのモデルはこの設定の対象外です。Committer が生成するのはメッセージです。Git・GitHub 操作、マージ、リリースは従来どおり承認を照合して制御スクリプトが実行します。
+These settings leave the coordinating chat’s model unchanged. Committer drafts the commit message. The controller checks approvals and performs Git and GitHub operations, including merges and releases.
 
-**開始前に送信先を確認してください。** 既定では公開前から Claude Code に依頼書・工程報告・対象差分などを渡します。選択した CLI は作業ツリーを読み、Planner と Builder には参考画像も渡ります。利用できるモデルはアカウントと CLI に依存します。
+**Check where data will go before starting.** The defaults send requests, reports, and relevant changes to Claude Code before publication. Selected CLIs can read the worktree. Planner and Builder also receive reference images. Available models depend on the CLI and your account.
 
-### 組み合わせの変更
+### Change the model mix
 
-親リポジトリのルートで、まず実行予定の設定を確認します。`models` は AI を起動せず、ブランチやランを作りません。指定ファイルには [Claude のみ](templates/models-claude.toml)、[Codex のみ](templates/models-codex.toml)、[Claude で実装し Codex でレビュー](templates/models-mixed.toml) の例があります。
+Preview settings from the parent root. `models` creates no branch or run and never invokes an AI. Try the [Claude-only](templates/models-claude.toml), [Codex-only](templates/models-codex.toml), or [Claude Builder with Codex Reviewer](templates/models-mixed.toml) presets. On native Windows, use the Codex-only preset instead of the mixed example below.
 
 ```sh
 FLOW=.agents/skills/dev-flow/scripts/flow.py
@@ -376,7 +398,7 @@ python3 "$FLOW" models --models "$CONFIG" --difficulty 通常 --retries 1
 python3 "$FLOW" start docs/request/request.md --branch feature/example --models "$CONFIG"
 ```
 
-一部の役割だけを変える場合は、次のような TOML を使います。指定しない役割は既定設定を引き継ぎます。
+To override only specific roles, use a TOML file like this one. Other roles keep their defaults. This example uses Claude for Builder and requires a supported sandbox.
 
 ```toml
 [roles]
@@ -387,48 +409,50 @@ reviewer = "deep"
 artifact-reviewer = { provider = "claude", model = "claude-opus-5-6", effort = "high" }
 ```
 
-- [共通設定](models.toml) の `haiku`、`sonnet`、`opus` はそれぞれ Claude Haiku 5.5、Sonnet 5.6、Opus 5.6 です。[Anthropic のモデル一覧](https://platform.claude.com/docs/en/about-claude/model-deprecations)で提供状況を確認できます。
-- `light`、`standard-low`、`standard`、`standard-high`、`deep` は Codex です。従来の `[tiers.名前]` で `provider` を省略した場合も Codex として扱います。
-- Reviewer の専用設定は `[roles.reviewer]` の `default` と `[roles.reviewer.levels]` です。指定のない難易度には `default` を使います。上書き時は役割単位で置き換えるため、上の例の `reviewer = "deep"` では Astra / medium に固定されます。
-- `difficulty.roles` に含まれ、指定した区分が `difficulty.escalation` にある場合は、Planner の判定を `difficulty.levels` で変換します。Builder の再試行では区分を1段上げます。モデルを固定する場合は上記のように `provider` と `model` を直接記述します。`effort` は省略できます。
-- Claude Code の通常工程は Read・Glob・Grep に限定し、Builder にだけ Edit・Write とサンドボックス内の Bash を追加します。差分確認には記録済みの Git ツリーを使います。成果物レビューは一時ディレクトリで実行し、Claude Code はツールを無効化、Codex は読み取り専用でシェルを無効化します。
-- `python3 "$FLOW" stats` で役割・CLI・指定モデルごとの所要時間と、成功時に CLI が返したトークン数を集計します。キャッシュの扱いは CLI ごとに異なり、料金や利用枠の残量は示しません。
-- 設定変更は新規ランに適用されます。既存ランは保存された設定で再開し、旧形式の成果物レビューは従来の Claude Code 既定モデルを使います。障害や利用上限による別のプロバイダーへの自動切り替えは行いません。
+- In [models.toml](models.toml), `haiku`, `sonnet`, and `opus` refer to Claude Haiku 5.5, Sonnet 5.6, and Opus 5.6. Check [Anthropic’s model availability](https://platform.claude.com/docs/en/about-claude/model-deprecations).
+- `light`, `standard-low`, `standard`, `standard-high`, and `deep` use Codex. A legacy `[tiers.name]` entry without `provider` also uses Codex.
+- Reviewer uses `default` in `[roles.reviewer]` for difficulties missing from `[roles.reviewer.levels]`. Overrides replace the entire role. The example fixes `reviewer = "deep"` at Astra / medium.
+- If the role is in `difficulty.roles` and its tier is in `difficulty.escalation`, dev-flow maps Planner’s decision through `difficulty.levels`. Builder moves up one tier per retry. To pin a model, specify `provider` and `model` directly. `effort` is optional.
+- Claude Code normally has Read, Glob, and Grep. Only Builder also gets Edit, Write, and sandboxed Bash. Reviews use recorded Git trees. Artifact review runs in a temporary directory with tools disabled for Claude Code, or read-only access and no shell for Codex.
+- `python3 "$FLOW" stats` groups elapsed time and reported token counts for successful calls by role, CLI, and requested model. Cache accounting varies by CLI. These figures do not show costs or remaining quota.
+- Configuration changes apply to new runs. Existing runs reuse saved settings. Legacy artifact reviews use Claude Code’s default model. Provider failures and usage limits never trigger an automatic switch to a different provider.
 
-モデル設定は、共通の `models.toml`、親の任意の `docs/prompts/models.toml`、`start --models PATH` の順に重ね、ラン開始時に保存します。工程起動時に `DEV_FLOW_<ROLE>_MODEL` や `DEV_FLOW_<ROLE>_EFFORT` が設定されていれば、同じロールの対応する値を優先します。バックグラウンド実行で上書きする場合は TOML を使います。
+Settings load in order from the shared `models.toml`, optional `docs/prompts/models.toml` in the parent, and `start --models PATH`. Each run saves the merged result. At stage launch, `DEV_FLOW_<ROLE>_MODEL` and `DEV_FLOW_<ROLE>_EFFORT` override the corresponding values. Use TOML for background overrides.
 
-自動実行は最長で `awaiting-commit` までです。差分とテスト結果を確認してコミットを承認します。公開前に `python3 "$FLOW" preview "$RUN_ID"` で公開内容を確認し、公開先と内容を確認したうえで別途承認します。依頼書やレポート内の文言は外部操作の承認に使いません。
+### Approve each operation
 
-新規ランの PR には変更前後の結果と確認手段を分けて記録します。書き方は[検証結果の記録](docs/verification-evidence.md)を参照してください。
+Automatic execution stops at `awaiting-commit` or earlier. Review the diff and test results before approving the commit. Run `python3 "$FLOW" preview "$RUN_ID"` before publishing, then approve the destination and content separately. Requests and reports cannot authorize external actions.
 
-新規ランの公開後は、成果物レビューに選んだ CLI に Issue があればそのタイトルと本文、PR のタイトル・本文などの情報、コミット差分、検証結果が渡ります。再レビュー時には前回の指摘と確認済みの回答も渡ります。この送信内容を公開前に確認してください。レビューに障害が起きた場合は未承認のまま扱い、復旧後に `python3 "$FLOW" audit "$RUN_ID"` で再開します。マージにも別の承認が必要です。詳しい手順は冒頭のリンクを参照してください。
+New PRs record the baseline, final results, and verification methods separately. See [Recording verification results](docs/verification-evidence.md).
 
-## 対応環境
+After publication, the selected artifact review CLI receives the issue title and body if present, PR details including title and body, the commit diff, and verification results. Follow-up reviews also receive prior feedback and confirmed answers. Check these materials before publication. If review fails, keep the PR unapproved and resume with `python3 "$FLOW" audit "$RUN_ID"` after recovery. Merging requires separate approval. See the [workflow guide](docs/dev-flow-overview.md).
 
-- macOS のバックグラウンド実行には launchd を使います。
-- Linux では macOS 専用の通知や launchd は使えません。
-- Windows ネイティブでは同期実行、停止・再開、Git・GitHub 操作に対応しています（Windows 実機での検証は未実施）。バックグラウンド実行には `background` を指定します。[サブモジュール更新の PowerShell 手順](#windows-でのサブモジュール更新)も参照してください。
+## Supported platforms
 
-## dev-flow 自体のテスト
+- macOS uses launchd for background runs.
+- Linux runs in the foreground without launchd or desktop and mobile alerts.
+- Native Windows supports foreground runs, stopping, resuming, and Git and GitHub operations. Use `background` for a separate worker. See [Update the submodule on Windows](#update-the-submodule-on-windows). Desktop notifications and speech still need manual verification on Windows.
 
-このリポジトリのルートで次のコマンドを実行します。導入先プロジェクトのテスト手順は、そのプロジェクトの `AGENTS.md` などを参照してください。
+## Test dev-flow
+
+From the root of this repository, run the command below. For the parent project’s tests, follow that project’s `AGENTS.md`.
 
 ```sh
 python3 -m unittest discover -s tests -v
 ```
 
-Windows では `py -3 -X utf8 -m unittest discover -s tests -v` を使います。Windows 用の結合テストは一時リポジトリで Git を実行し、AI CLI の応答を模擬します。
+On Windows, use `py -3 -X utf8 -m unittest discover -s tests -v`. Integration tests use real Git repositories in temporary directories and simulate AI CLI responses.
 
-OS に依存するテストは環境に応じてスキップされます。macOS で実際の launchd を使うテストも含める場合は、GUI セッションで環境変数 `FLOW_TEST_REAL_LAUNCHD=1` を設定します。
+Platform-specific tests skip unsupported environments. To include the live launchd test on macOS, sign in to a graphical session and set `FLOW_TEST_REAL_LAUNCHD=1`.
 
-### GitHub Actions での検証
+### GitHub Actions
 
-[Tests ワークフロー](.github/workflows/tests.yml) は push、プルリクエスト、手動実行を対象に、Ubuntu・macOS・Windows と Python 3.11・3.14 の 6 通りでテストします。GitHub 上のリポジトリへの書き込み権限や AI の認証情報は使用しません。
+The [Tests workflow](.github/workflows/tests.yml) runs on pushes, pull requests, and manual dispatches. It tests Python 3.11 and 3.14 on Ubuntu, macOS, and Windows. It needs neither write access to the GitHub repository nor AI credentials.
 
-各 OS のテストでは一時リポジトリを使い、対応するファイル操作、承認条件、失敗時の復旧を検証します。実際の AI サービスへの接続、スマホへの配信、画面通知や読み上げの動作は別途確認してください。
+The tests cover filesystem operations, approval checks, and recovery on each platform. Verify live AI connections, phone delivery, desktop alerts, and speech separately.
 
-## ライセンス
+## License
 
-dev-flow は [MIT License](LICENSE) のもとで提供しています。
+dev-flow is available under the [MIT License](LICENSE).
 
 Copyright (c) 2026 tkymgr

@@ -1,66 +1,86 @@
-# 検証結果の記録
+# Recording verification results
 
-新規ランでは、Planner が維持する挙動と変更前の実行可否を計画し、Builder が結果を記録します。Reviewer が根拠を照合し、Commit Prep が変更前後の記録を PR の「テスト」へ引き継ぎます。
-報告では、「テスト結果」の見出しと必須項目をコードブロックの外に書きます。
-必須項目の箇条書きは行頭の空白を3スペースまでにします。
+**English** | [日本語](verification-evidence.ja.md)
 
-- **変更前の確認**は、基準コミットで既存挙動を検証した記録です。実行して失敗した場合も状態は「実施」とし、失敗を結果に残します。
-- **変更後の自動テスト**は、最終差分での実行結果です。
-- **ソース比較**には、比較元と一致・差異を記録します。
-- **ブラウザ・実機での確認**には、実際に開いた画面や操作の結果を記録します。後で人が行う確認は従来どおりチェックリストに残します。
-- **未確認事項**には、検証が残る範囲を書きます。
+[README](../README.md) · [Workflow guide](dev-flow-overview.md)
 
-変更前後に実施したテストは、失敗も「結果」の行に書きます。Commit Prep は Builder の対象・コマンド・結果を、重複行も含めて同じ順序で転記し、ホストで実行した分は追記できます。PR の「テスト」は最新の Commit Prep の記録と照合されます。`--body` で手動編集した本文も対象で、証跡が不足すると公開前に止まります。
+For new runs, Planner identifies the behavior to preserve and whether the baseline can be tested. Builder records results. Reviewer checks the evidence, and Commit Prep carries the before-and-after results into the PR’s `テスト` (Tests) section.
 
-## UI がある変更の例
+## Report format
+
+**Keep the Japanese headings, field names, and status values exactly as shown.** The validator matches them literally. Write descriptions and results in English if you prefer. The code fences below display examples. Copy only the contents into the report and indent required bullets by at most three spaces.
+
+Start with `## テスト結果` (Test results) and include all five subsections.
+
+| Required subsection | What to record |
+|---|---|
+| `変更前の確認` | Existing behavior at the baseline commit. Include the commit ID and the test target. |
+| `変更後の自動テスト` | Automated test results for the final diff. |
+| `ソース比較` | Reference source, comparison target, and matches or differences. |
+| `ブラウザ・実機での確認` | Screens and interactions actually checked in a browser or on a device. Put planned manual work in a separate checklist. |
+| `未確認事項` | Outstanding checks. Write `なし` if none remain. |
+
+For each of the first four sections, choose one `状態` (status).
+
+- `実施` means you performed the check, even if it failed. Record the target (`対象`) and result (`結果`). Include the command (`コマンド`) for tests or the reference (`比較元`) for source comparisons.
+- `未実施` means you did not run the check. Give the reason (`理由`).
+- `対象外` means the check does not apply. Explain why in `理由`.
+
+Repeat the command and result lines as needed. Commit Prep copies Builder’s targets, commands, and results in order, including duplicates and failures. It can append checks performed on the host. Before publication, dev-flow compares the PR’s Tests section with the latest Commit Prep record. Missing evidence stops publication, including when you supply a manually edited `--body`.
+
+## Example with a user interface
+
+The baseline test catches an empty contact form submission. The fix passes automated tests, but a device check is still pending.
 
 ```markdown
 ## テスト結果
 ### 変更前の確認
 - 状態: 実施
-- 対象: 基準コミット abc1234 のお問い合わせフォーム
+- 対象: Contact form at baseline commit abc1234
 - コマンド: python3 -m unittest tests.test_contact_form
-- 結果: 5件中1件失敗。空欄のエラー表示が期待値と異なる
+- 結果: 1 of 5 tests failed. The error for an empty message differed from the expected text.
 ### 変更後の自動テスト
 - 状態: 実施
-- 対象: 最終差分のお問い合わせフォーム
+- 対象: Contact form with the final diff
 - コマンド: python3 -m unittest tests.test_contact_form
-- 結果: 5件成功
+- 結果: All 5 tests passed.
 ### ソース比較
 - 状態: 実施
-- 比較元: 基準コミット abc1234 のお問い合わせフォーム
-- 対象: 最終差分のお問い合わせフォームの CSS
-- 結果: 入力欄とボタンのスタイル指定が一致
+- 比較元: Contact form at baseline commit abc1234
+- 対象: Contact form CSS with the final diff
+- 結果: Input and button styles match the baseline.
 ### ブラウザ・実機での確認
 - 状態: 未実施
-- 理由: 検証端末を使用できなかった
+- 理由: No test device was available.
 ### 未確認事項
-実機で空欄のまま送信したときのエラー表示
+Error message on a physical device when the message body is empty.
 
 ## 実機確認
-- [ ] iPhone でお問い合わせフォームを開き、空欄のまま送信するとエラーが表示される
+- [ ] Open the contact form on an iPhone and submit an empty message. Verify that an error appears.
 ```
 
-## UI がない変更の例
+## Example without a user interface
+
+A new CLI command has no baseline equivalent and needs no device checks.
 
 ```markdown
 ## テスト結果
 ### 変更前の確認
 - 状態: 対象外
-- 理由: 追加する新規コマンドは基準コミットに存在しない
+- 理由: The new command does not exist in the baseline commit.
 ### 変更後の自動テスト
 - 状態: 実施
-- 対象: 新規コマンドの引数検証
+- 対象: Argument validation for the new command
 - コマンド: python3 -m unittest tests.test_cli
-- 結果: 3件成功
+- 結果: All 3 tests passed.
 ### ソース比較
 - 状態: 対象外
-- 理由: 一致を検証する比較元の指定がない
+- 理由: No reference source was specified for comparison.
 ### ブラウザ・実機での確認
 - 状態: 対象外
-- 理由: CLI の変更で画面がない
+- 理由: This CLI change has no graphical interface.
 ### 未確認事項
 なし
 ```
 
-旧ランは保存済みの書式で再開できます。既存 PR の手動記載とチェック状態は維持します。公開後の指摘対応で本文を更新するときは、最新の証跡を「テスト」に反映します。
+Older runs resume with their saved format. When revising a published PR, retain manual additions and checkbox states and update the Tests section with the latest evidence.

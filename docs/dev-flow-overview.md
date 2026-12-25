@@ -1,160 +1,162 @@
-# dev-flow の全体像
+# How dev-flow works
 
-[共通基盤の利用手順](../SKILL.md) ｜ [ロール定義](../roles/) ｜ [AGENTS.md のひな形](../templates/AGENTS.md)
+**English** | [日本語](dev-flow-overview.ja.md)
 
-**受付から公開後の成果物レビューまで、役割ごとに Codex と Claude Code を選べます。** ユーザーは業務仕様を決め、コミット、公開、マージ、リリースの対象を承認します。
+[README](../README.md) · [Agent instructions](../SKILL.md) · [Role definitions](../roles/) · [AGENTS.md template](../templates/AGENTS.md)
 
-## 1. 依頼からリリースまで
+Choose Codex CLI or Claude Code for each AI role, from intake through review of the published pull request. You decide the requirements and approve what to commit, publish, merge, and release. The agent instructions, role definitions, and template are in Japanese.
+
+## 1. From request to release
 
 ```mermaid
 flowchart TD
-    A["ユーザーが依頼"] --> B["Intake｜目的と対象を整理"]
-    B --> C["Planner｜調査・作業指示・テスト計画"]
-    C --> D["Builder｜実装・テスト"]
-    D --> E{"Reviewer｜独立レビュー"}
-    E -->|要修正| D
-    E -->|仕様の再判断| Q["ユーザーに確認"]
-    Q -->|再計画| C
-    E -->|承認| F["Commit Prep｜差分と検証結果を提示"]
-    F --> G{"コミット承認"}
-    G -->|承認| H["Committer｜ローカルコミット"]
-    H --> I{"GitHub 公開承認"}
-    I -->|承認| J["push → Issue 作成または再利用 → 通常 PR"]
-    J --> K{"Artifact Reviewer｜成果物レビュー"}
-    K -->|指摘あり| L["Codex が根拠と対応を検討"]
-    L -->|コード・テストの修正| D
-    L -->|本文の修正・指摘への回答| K
-    L -->|業務判断・再レビュー上限| S["ユーザーに確認して対応を決定"]
-    K -->|承認| M{"ユーザーのマージ承認"}
-    M -->|承認| N["Merger｜マージ・ベース更新・ブランチ整理"]
-    N --> O["開発完了"]
-    O -.->|タグ・リリースの依頼がある場合| P["Releaser｜対象と公開内容を確認"]
-    P -->|ユーザー承認| R["タグのみ、または GitHub Release 公開"]
+    A["Submit a request"] --> B["Intake · Clarify the goal and scope"]
+    B --> C["Planner · Investigate and plan the work and tests"]
+    C --> D["Builder · Implement and test"]
+    D --> E{"Reviewer · Check the diff independently"}
+    E -->|Fix required| D
+    E -->|Revisit requirements| Q["Ask the user"]
+    Q -->|Replan| C
+    E -->|Approved| F["Commit Prep · Present the diff and test results"]
+    F --> G{"Approve the commit?"}
+    G -->|Yes| H["Committer · Commit locally"]
+    H --> I{"Approve publication to GitHub?"}
+    I -->|Yes| J["Push, create or reuse an issue, and open a PR"]
+    J --> K{"Artifact Reviewer · Check the published PR"}
+    K -->|Feedback| L["Codex · Evaluate findings and document the response"]
+    L -->|Change code or tests| D
+    L -->|Edit the description or respond| K
+    L -->|Decision needed or review limit reached| S["Ask the user how to proceed"]
+    K -->|Approved| M{"Approve the merge?"}
+    M -->|Yes| N["Merger · Merge, update the base, and clean up branches"]
+    N --> O["Development complete"]
+    O -.->|Tag or release requested| P["Releaser · Check the target and release notes"]
+    P -->|User approval| R["Create a tag or publish a GitHub Release"]
 ```
 
-図の承認箇所では、ユーザーがチャットで許可した範囲まで進みます。たとえば「コミットまで」ならローカルで止まり、「Issue と PR の作成まで」なら公開後の第三者レビューまで進みます。マージは別に明示指示が必要です。
+The workflow proceeds only as far as you authorize in chat. “Commit locally” stops before pushing. “Create the issue and PR” includes an independent review of the published PR. Merging requires a separate instruction.
 
-## 2. 9つの役割と成果物
+## 2. Nine roles and their outputs
 
-| 工程 | 既定の担当 | 何を確認し、何を残すか |
+| Stage | Default | Responsibilities and output |
 |---|---|---|
-| 1. Intake | Haiku 5.5 | 目的、対象範囲、観測事実、不明点を整理した受付レポート |
-| 2. Planner | Opus 5.6 | 現行コードと依頼を照合し、採用方針、対象外、完了条件、テスト、実機確認を記した作業指示書 |
-| 3. Builder | Codex | 実装差分、変更ファイル、テストコード、実行結果、未確認事項 |
-| 4. Reviewer | Codex（難易度別） | 実差分を読み取り専用で検証し、承認・要修正・停止を根拠付きで判定 |
-| 5. Commit Prep | Haiku 5.5 | コミット対象、件名案、影響範囲、検証結果、人による確認項目 |
-| 6. Committer | Haiku 5.5 と制御スクリプト | 承認済み差分のコミット、push、Issue・PR の作成と紐づけ |
-| 7. Artifact Reviewer | Opus 5.6 と親チャット | Claude Code が公開成果物を照合し、Codex が指摘の根拠と対応を記録 |
-| 8. Merger | Codex と制御スクリプト | GitHub でのマージ、ローカルのベース更新、作業ブランチの整理 |
-| 9. Releaser | Codex と制御スクリプト | タグ、前回の正式リリースからの変更一覧、GitHub Release |
+| 1. Intake | Haiku 5.5 | Summarize the goal, scope, observed facts, and open questions. |
+| 2. Planner | Opus 5.6 | Compare the request with the code. Write instructions covering the approach, exclusions, completion criteria, tests, and device checks. |
+| 3. Builder | Codex | Implement the change and report the diff, changed files, tests, results, and outstanding checks. |
+| 4. Reviewer | Codex by difficulty | Inspect the actual diff with read-only access. Explain whether to approve, request fixes, or stop. |
+| 5. Commit Prep | Haiku 5.5 | List files to commit, a proposed subject, impact, verification results, and manual checks. |
+| 6. Committer | Haiku 5.5 and the controller | Draft a message. The controller commits the approved changes, pushes, and creates or links the issue and PR as authorized. |
+| 7. Artifact Reviewer | Opus 5.6 and the coordinating chat | Claude Code reviews the published material. Codex records evidence and responses to findings. |
+| 8. Merger | Codex and the controller | Merge on GitHub, update the local base, and clean up working branches. |
+| 9. Releaser | Codex and the controller | Prepare a tag, a list of changes since the last stable release, and a GitHub Release if requested. |
 
-最初の7工程は[モデル設定](../README.md#モデルと承認)に応じて独立した CLI セッションを使います。Planner が難易度を5段階で判定し、Builder と Reviewer のモデルと推論の深さを個別に選びます。Reviewer は単純・軽めで Sol（low）、通常・重めで Sol（medium）、難解で Astra（medium）を使います。Git と GitHub の変更操作は制御スクリプトが担当します。
+The first seven stages use separate CLI sessions according to your [model settings](../README.md#models-and-approvals). Planner rates difficulty on five levels. Builder and Reviewer select their models and reasoning effort independently. By default, Reviewer uses Sol with low effort for the two easiest levels, Sol with medium effort for the next two, and Astra with medium effort for the hardest. The controller performs changes to Git and GitHub.
 
-## 3. 2回のレビューで何を見るか
+## 3. What each review checks
 
-### 公開前の Reviewer
+### Reviewer before publication
 
-依頼書・作業指示書・実差分を照合します。仕様漏れ、対象外の変更、既存データとの互換性、回帰、テスト不足を確認します。
+Reviewer compares the request, plan, and actual diff. It looks for missing requirements, out-of-scope edits, data compatibility issues, regressions, and gaps in testing.
 
-- **承認**なら Commit Prep に進みます。
-- **要修正**なら Builder が該当箇所を直し、テストとレビューをやり直します。既定の自動差し戻しは1回で、再走時は Builder だけモデル区分を1段上げます。
-- **停止**なら、理由に応じて実行環境を整えるか、ユーザーに仕様を確認します。隔離環境で必須テストを実行できない場合は、Mac 側で同じ差分をテストして結果を引き継ぎます。
+- **Approve** moves the run to Commit Prep.
+- **Request changes** sends the work back to Builder for a fix, another test run, and another review. The default allows one automatic retry. Only Builder moves up a model tier.
+- **Stop** means the environment needs attention or a requirement needs clarification. If the sandbox cannot run a required test, run it against the same diff on the host and pass the results back.
 
-### 公開後の Artifact Reviewer
+### Artifact Reviewer after publication
 
-新規ランの PR 公開直後に成果物レビューの CLI が起動します。対象の Issue・PR のタイトルと本文、コミット差分、ランに記録した検証結果、再レビュー時の前回指摘と回答を渡します。一時ディレクトリで資料を読み、レビュー結果をランに保存します。
+For new runs, opening the PR starts an independent review in a temporary directory. The reviewer receives the issue and PR titles and descriptions, commit diff, and recorded verification results. Later rounds include earlier findings and your answers. The run stores the review result.
 
-| 判定 | 次に進む処理 |
+| Result | Next step |
 |---|---|
-| `APPROVE` | マージ前の確認へ。承認後に対象コミットや本文が変わった場合は再確認 |
-| `FIX` | Codex が指摘と実コードを照合し、採否と根拠を記録 |
-| `STOP` | 業務仕様や範囲の判断をユーザーに確認 |
-| CLI の実行失敗 | 未承認のまま待機。復旧後に既存 PR を再評価 |
+| `APPROVE` | Check merge readiness. Recheck if the commit or description changes. |
+| `FIX` | Codex compares the findings with the code and documents which findings apply and why. |
+| `STOP` | Ask the user to clarify a requirement or the scope. |
+| CLI failure | Keep the PR unapproved. Retry the review on the same PR after recovery. |
 
-**指摘が出た場合**は、Codex が次のように対応します。
+Codex handles findings according to what needs to change.
 
-1. コードやテストに不備があれば、Builder に戻り、修正・テスト・独立レビュー・コミット準備を再実行します。初回の承認範囲内で追加コミットし、同じブランチと PR を更新します。
-2. Issue・PR の記載に不備があれば、該当箇所を直し、手動追記や確認済みのチェック項目を保持します。
-3. 指摘を採用しない場合は判断の根拠を記録し、成果物レビュー担当に再確認を依頼します。
+1. For code or test defects, return to Builder. Repeat implementation, testing, independent review, and Commit Prep. Additional commits and updates to the same branch and PR must stay within the original authorization.
+2. For errors in the issue or PR description, correct the affected text while retaining manual additions and completed checklist items.
+3. If a finding does not apply, record why and ask the independent reviewer to reconsider it.
 
-第三者レビューは初回と再レビュー2回の計3回までです。指摘が残った場合は自動処理を止め、ユーザーに判断を求めます。レビューの起動とマージ前の照合はスクリプトが行い、指摘の採否や修正方針は親チャットの Codex が判断します。
+There are up to three rounds, including the initial review. Unresolved findings after the second follow-up require a user decision. The controller starts reviews and checks the state before merging. Codex in the coordinating chat evaluates findings and chooses how to address them.
 
-## 4. ユーザーが確認するタイミング
+## 4. When to give approval
 
-| タイミング | 確認する内容 | スマホからの指示例 |
+| When | What to check | Example instruction |
 |---|---|---|
-| 依頼時 | 目的、変更範囲、今回どこまで進めるか | 「dev-flow で、設定の読み込みだけを実装してコミット準備まで進めて」 |
-| コミット前 | 対象ファイル、テスト結果、実機確認の残り | 「この差分を承認します。コミットまで進めて」 |
-| 公開前 | 公開先、Issue・PR 本文、成果物レビューに渡す資料 | 「既存の Issue #123 に紐づけて PR を作成して」 |
-| マージ前 | 両レビューの判定、指摘への対応、CI、競合、実機確認 | 「PR #124 をマージして」 |
-| リリース前 | 対象コミット、タグ、ビルド番号、比較元、リリースノート | 「今回はタグだけ作成して」 |
+| Request | Goal, scope, and stopping point | “Use dev-flow to implement only configuration loading. Stop at Commit Prep.” |
+| Before committing | Files, test results, and outstanding device checks | “I approve this diff. Commit it locally.” |
+| Before publishing | Destination, issue and PR text, and materials sent for review | “Open a PR linked to issue #123.” |
+| Before merging | Both reviews, responses, CI, conflicts, and device checks | “Merge PR #124.” |
+| Before releasing | Commit, tag, build number, comparison base, and release notes | “Create only the tag this time.” |
 
-スマホから接続先の Mac に依頼する場合も、実装・テストは Mac で実行します。Mac は起動・接続状態を保つ必要があります。OS 通知は実行先の Mac に表示されます。macOS と Windows でスマホ通知を有効にすると、承認待ち、判断が必要な停止、全工程完了を iPhone や Android でも確認できます。
+If you send a request from your phone to a Mac, the Mac runs the build and tests and must stay awake and connected. Desktop notifications appear on the host. With phone notifications enabled on macOS or Windows, you can also receive approval requests, stops requiring decisions, and completion notices on iPhone or Android.
 
-## 5. GitHub に残るもの
+## 5. What appears on GitHub
 
-- **Issue** には Planner の作業指示全文を載せます。原則として push 成功後、PR 作成直前に起票します。既存 Issue の指定や起票省略にも対応します。
-- **PR** には背景、採用方針、実装内容、互換性、変更ファイル、テストと期待結果、レビュー根拠、実機確認を載せます。通常 PR が既定で、Issue は `Closes #番号` で紐づけます。 新規ランの PR には変更前後の結果と確認手段を分けて記録します。書き方は[検証結果の記録](verification-evidence.md)を参照してください。
-- **マージ** は squash が既定です。承認されたコミット、PR の状態、レビュー、CI、競合を確認します。完了後にベースを fast-forward し、対象のリモート・ローカル作業ブランチを削除します。専用作業ツリーは detached HEAD で保持します。
-- **リリース** は必要なときに実行します。直近の正式リリースを比較元にし、タグだけのビルドも扱えます。アプリバージョンとビルド番号の変更は依頼書で指定します。App Store への配信は別工程です。
+- **Issue.** By default, the controller creates an issue with Planner’s complete instructions after a successful push and just before opening the PR. You can reuse an existing issue or skip issue creation.
+- **Pull request.** A regular PR is the default. It links the issue with `Closes #123` and records background, approach, implementation, compatibility, changed files, tests, expected results, review evidence, and device checks. New runs separate baseline results, final results, and verification methods. See [Recording verification results](verification-evidence.md).
+- **Merge.** Squash is the default. The controller checks the approved commit, PR state, reviews, CI, and conflicts. After merging it fast-forwards the base and removes the relevant remote and local working branches. A dedicated worktree remains at a detached HEAD.
+- **Release.** On request, compare against the previous stable release and publish a release or just a build tag. Specify app version and build number changes in the request. App Store distribution is a separate step.
 
-## 6. 実装と管理場所
+## 6. Project layout
 
 ```text
 sample-app/
-├── AGENTS.md                           プロジェクト固有の制約・設計理由
-├── docs/request/request.md             既定の依頼書
-├── docs/prompts/models.toml            プロジェクト別のモデル設定
-└── .agents/skills/dev-flow/     共通基盤の Git サブモジュール
-    ├── SKILL.md                        フローの入口
-    ├── docs/dev-flow-overview.md  本文書
-    ├── models.toml                     モデルの既定設定
-    ├── roles/                          共通ルールと9つの役割
-    ├── templates/AGENTS.md             導入時にコピーするひな形
+├── AGENTS.md                           Project constraints and design decisions
+├── docs/request/request.md             Default request
+├── docs/prompts/models.toml            Project model overrides
+└── .agents/skills/dev-flow/            Pinned Git submodule
+    ├── SKILL.md                        Agent entry point
+    ├── docs/dev-flow-overview.md       This guide
+    ├── models.toml                     Default models
+    ├── roles/                          Shared rules and nine roles
+    ├── templates/AGENTS.md             Starter project instructions
     └── scripts/
-        ├── flow.py                     工程管理・コミット・公開
-        ├── execution.py                実行予約、停止、launchd と進捗表示
-        ├── notifications.py            PC とスマホへの通知の確定
-        ├── submodule_update.py         サブモジュールの更新、検証、復旧確認
-        ├── windows_checkout.py         Windows の上書き防止と index の反映
-        ├── windows_runtime.py          Windows の排他・起動・停止
-        ├── windows_credentials.py      Windows のユーザー別通知設定
-        ├── ntfy.py                     Android・iPhone への定型通知
-        ├── pushcut.py                  個人設定と固定通知の配信
-        ├── role_runner.py              各役割の CLI 実行
-        ├── quality.py                  成果物の必須項目を検査
-        ├── publication.py              Issue・PR 本文を生成
-        ├── artifact_review.py          成果物レビューの実行
-        ├── merger.py                   マージと後処理
-        ├── release.py                  タグ・GitHub Release
-        └── operations.py               Git 操作・ラン状態の保存
+        ├── flow.py                     Stages, commits, and publication
+        ├── execution.py                Scheduling, stopping, launchd, and progress
+        ├── notifications.py            Desktop and phone notification events
+        ├── submodule_update.py         Submodule updates, validation, and recovery checks
+        ├── windows_checkout.py         Windows overwrite protection and index updates
+        ├── windows_runtime.py          Windows locks and process management
+        ├── windows_credentials.py      Per-user Windows notification settings
+        ├── ntfy.py                     Fixed messages for Android and iPhone
+        ├── pushcut.py                  Personal settings and Pushcut delivery
+        ├── role_runner.py              AI CLI sessions
+        ├── quality.py                  Required report fields
+        ├── publication.py              Issue and PR descriptions
+        ├── artifact_review.py          Independent review of published changes
+        ├── merger.py                   Merge and cleanup
+        ├── release.py                  Tags and GitHub Releases
+        └── operations.py               Git operations and run state
 ```
 
-各プロジェクトが採用する版はサブモジュールのコミットで固定します。新たな作業ツリーではプロジェクトルートで `git submodule update --init --recursive` を実行してください。
+The parent repository pins dev-flow to a specific commit. In a new worktree, run `git submodule update --init --recursive` from the project root.
 
-導入後の版の更新には [専用ラン](../README.md#更新担当者) を使います。Windows は [PowerShell の更新手順](../README.md#windows-でのサブモジュール更新) を参照してください。子の旧ファイルを退避し、指定版と照合してからコミット候補を作ります。コミットの承認まで親の実インデックスは旧版を維持します。
+Use a [dedicated update run](../README.md#update-the-pinned-version) to change that commit. See also the [PowerShell instructions](../README.md#update-the-submodule-on-windows). The controller backs up the old files and checks the requested version before preparing a candidate commit. The parent index stays unchanged until you approve the commit.
 
-プロジェクト固有の知見は、確認済みの再現条件と対処をレポートに残します。`--learn-agents` を指定したランでは、ルートの `AGENTS.md` への追記も実装・レビュー・承認の対象になります。共通フローの改善はサブモジュール側で管理します。
+Record project-specific lessons with verified reproduction steps and remedies. With `--learn-agents`, changes to the root `AGENTS.md` go through the same implementation, review, and approval stages. Keep shared workflow improvements in the submodule.
 
-## 7. 途中で止まったら
+## 7. Resume an interrupted run
 
-1件の依頼を「ラン」と呼び、ラン ID で再開します。状態、作業指示、各工程の報告、実行ログは Git の共通管理ディレクトリの `dev-flow/<ランID>/` に保存します。作業ツリーが複数あっても同じランを参照できます。
+Each request creates a **run** with its own ID. State, instructions, reports, and logs live under `dev-flow/<RUN_ID>/` in Git’s common directory. All worktrees of the same clone can inspect them.
 
-| 表示される状態 | 意味と次の操作 |
+| State | Meaning and next step |
 |---|---|
-| `awaiting-commit` | レビュー済みの差分を確認し、コミットを承認 |
-| `awaiting-publish` | コミット済み。公開先と本文を確認して公開を承認 |
-| `published` | 公開済み。別項目の `audit_status` で第三者レビュー結果を確認 |
-| `pending` / `changes-requested` / `needs-input` | 第三者レビューの実行待ち・修正待ち・判断待ち |
-| `approved` | 第三者レビュー承認。マージ条件とユーザーの指示を確認 |
-| `merged` / `merge-complete` | GitHub でマージ済み・後処理まで完了 |
-| `stopped` | レビューの停止理由を確認し、必要なら再計画 |
+| `awaiting-commit` | Inspect the reviewed diff and decide whether to commit. |
+| `awaiting-publish` | The commit exists. Check the destination and text before publishing. |
+| `published` | Check `audit_status` for the independent review. |
+| `pending` / `changes-requested` / `needs-input` | Awaiting review, a decision on changes, or answers to questions. |
+| `approved` | Artifact review passed. Check merge conditions and user instructions. |
+| `merged` / `merge-complete` | Merged on GitHub / cleanup complete. |
+| `stopped` | Read Reviewer’s reason and replan if needed. |
 
-スマホからは「ラン ID ○○の状態を確認して、止まったところから再開して」と依頼できます。公開後に 成果物レビューの実行だけが失敗した場合は、同じ PR に対してレビューを再開します。
+From a phone, you can ask the coordinating chat to check a specific run ID and resume where it stopped. If only artifact review failed after publication, retry that review on the same PR.
 
-### macOS ではバックグラウンド実行が標準
+### Background execution on macOS
 
-起動中の Mac に GUI ログインし、選択した CLI の認証を済ませます。作業ツリーをきれいな状態にして、以下の `flow.py` をスキルの `scripts/flow.py` に、`RUN_ID` を最初の出力の `id` に置き換えます。
+Sign in to a graphical session, authenticate the selected CLIs, and start with a clean worktree. Replace `flow.py` with the path to the skill’s `scripts/flow.py`, `REQUEST` with a request file, and `RUN_ID` with the `id` from the first command.
 
 ```sh
 python3 flow.py start REQUEST --branch feature/example
@@ -162,15 +164,17 @@ python3 flow.py run RUN_ID
 python3 flow.py status RUN_ID
 ```
 
-`start` はランを作成し、Mac の通常の `run` が単発の launchd ジョブを登録してラン ID を返します。最長でコミット承認待ちまで進みます。同期実行には `run RUN_ID --foreground` を、１工程の実行には `run-role RUN_ID` を使います。従来の `background` も利用できます。Linux と Windows の `run` は同期実行です。Windows では [PowerShell の実行手順](../README.md#windows-での実行powershell) を参照してください。
+On macOS, `run` schedules a one-time launchd job and returns the ID. It stops at commit approval or earlier. Use `run RUN_ID --foreground` to wait for completion or `run-role RUN_ID` for one stage. The explicit `background` command also works. On Linux and Windows, `run` waits by default. See [Run on Windows](../README.md#run-on-windows).
 
-起動元を閉じても記録された作業ツリーで進みます。Git やテストに必要なツールは起動時の PATH に絶対パスで含めてください。launchd には PATH と読み上げ設定を渡します。スリープ中は進みません。ログアウトや再起動後は状態と残存プロセスを確認します。
+Closing the terminal leaves a background job running in the recorded worktree. Include absolute PATH entries for Git and test tools. launchd receives PATH and the speech setting. Work pauses during sleep. Check state and remaining processes after logout or restart.
 
-macOS と Windows ではコミット・公開・マージの承認待ち、人の判断が必要な停止、全工程完了を保存後に一回通知します。担当ロールの停止報告は親チャットが確認し、ユーザーに質問するときだけ `notify-decision` で通知します。画面には定型文とラン ID を表示します。読み上げだけを無効にするには `DEV_FLOW_SPEAK=0 python3 flow.py run RUN_ID` で起動します。承認には保存済みの状態と対象を照合し、コミットと公開を個別に承認します。GUI ログイン中の通知設定と、届かない場合の `status` の使い方は [README の利用手順](../README.md#pc-の通知と読み上げ) を参照してください。
+On macOS and Windows, dev-flow records each approval wait, stop requiring input, and completion before attempting one notification. The coordinating chat checks a role’s stop report and calls `notify-decision` only when it needs to ask you a question. Desktop notices show a fixed message and run ID. Mute speech with `DEV_FLOW_SPEAK=0 python3 flow.py run RUN_ID`. Check saved state and the target before approving each action. See [Desktop notifications and speech](../README.md#desktop-notifications-and-speech).
 
-スマホ通知は初期状態で OFF です。通知先の登録後に `mobile on` で有効にします。Windows のバックグラウンド実行には `background RUN_ID` を指定します。スマホへの通知条件は同期実行と共通です。[スマホ通知の設定](../README.md#スマホ通知の設定) で Pushcut と ntfy の設定・テスト方法を確認できます。通常の進捗、自動再試行、自動修正、自動復旧は通知しません。
+Phone notifications are off by default. Configure a destination, then run `mobile on`. Windows uses `background RUN_ID` for background execution. Phone alerts follow the same rules in both modes. See [Phone notifications](../README.md#phone-notifications) for Pushcut and ntfy. Routine progress, automatic retries, fixes, and recovery are silent.
 
-Mac やスマホから同じ PC のリポジトリを開き、次のコマンドで確認します。別の worktree でも参照できます。未完了が複数ある場合は、依頼概要、ブランチ、作業ツリーで対象を確認して ID を指定してください。
+### Inspect and resume
+
+Use the same clone on the host, including from a linked worktree. If several runs are unfinished, match the request summary, branch, and worktree before selecting an ID.
 
 ```sh
 python3 flow.py list
@@ -179,34 +183,34 @@ python3 flow.py handoff RUN_ID
 python3 flow.py status RUN_ID
 ```
 
-`phase` は工程、`progress` は実行状況です。必要なら `python3 flow.py stop RUN_ID` で対象だけを止めます。
+`phase` identifies the stage and `progress` describes execution. Use `python3 flow.py stop RUN_ID` to stop just that run.
 
-| progress | 対応 |
+| Progress | What to do |
 |---|---|
-| `unknown` | 旧方式の排他中で対象不明。実行終了後に状態を再確認 |
-| `reserved` / `running` | 起動待ち・実行中。再起動後も起動待ちのままなら stop で解除 |
-| `stopping` / `cancelled` | 停止要求中・停止済み。停止済みになってから途中の差分と記録を確認 |
-| `failed` / `interrupted` | 失敗・異常中断。ログと子プロセスの終了を確認。残存する場合は再開不可 |
-| `blocked` / `report-error` | 要確認・報告不備。`blocked_report` を読んで回答や修正点を確認 |
+| `unknown` | A legacy lock is active. Check again when the older process exits. |
+| `reserved` / `running` | Waiting to start or running. If still reserved after a reboot, use `stop` to clear the reservation. |
+| `stopping` / `cancelled` | Wait for cancellation, then inspect partial changes and records. |
+| `failed` / `interrupted` | Check logs and confirm child processes have exited before resuming. |
+| `blocked` / `report-error` | Read `blocked_report` for questions or missing report details. |
 
-詳細な `handoff` では、`artifacts` 内の Builder、Reviewer、Commit Prep のファイル名から `reports` の本文を引き、テスト結果、指摘の根拠、未確認事項を確認できます。再計画前のレビューは `previous_review`、停止時は `blocked_report`、直近の第三者レビューは `audits` の末尾の `file` を使います。読み取りに失敗した場合は `report_errors` を確認してください。
+In a detailed `handoff`, use filenames in `artifacts` to find Builder, Reviewer, and Commit Prep reports in `reports`. Check test results, reasons for findings, and outstanding checks. Use `previous_review` for the review before replanning, `blocked_report` for the stop report, and the last `audits` entry’s `file` for the latest artifact review. Check `report_errors` if a file could not be read.
 
-公開済みのランは `list` から ID を選んで `handoff RUN_ID` で確認します。`audit_status` が `pending` なら第三者レビュー待ち、`changes-requested` なら修正判断、`needs-input` なら確認事項への回答が必要です。`approved` は記録上のレビュー承認です。現在のマージ可否は未照合なので、`python3 flow.py merge RUN_ID --check` で確認し、マージの承認を別途得てください。
+For a published run, find its ID with `list` and inspect `handoff RUN_ID`. An `audit_status` of `pending` means review is due, `changes-requested` calls for a decision about fixes, and `needs-input` requires an answer. Even with `approved`, check current merge readiness using `python3 flow.py merge RUN_ID --check` and obtain separate merge approval.
 
-起動待ち・実行中・停止処理中は重ねて起動しません。再開は同じ ID で `python3 flow.py run RUN_ID` を実行します。確認した回答を渡す場合は `--context ANSWERS` を追加します。ファイルの内容は再開する最初の工程にだけ渡されます。Reviewer が停止した場合は判断を確認してから必要に応じて再計画します。
+Avoid starting another worker while a job is reserved, running, or stopping. Resume with `python3 flow.py run RUN_ID`. Add `--context ANSWERS` to pass an answer file to the first resumed stage only. If Reviewer stopped the run, review the decision and replan as needed.
 
-自動進行は最長で `awaiting-commit` までです。コミット前に人間担当が実機確認を行い、結果を確認して承認を判断します。公開、第三者レビュー、マージ、リリースの手順は変わりません。
+Automatic execution goes no further than `awaiting-commit`. Complete any required device checks before deciding whether to commit. Publication, artifact review, merge, and release follow their usual approval rules.
 
-## 8. お問い合わせフォームの修正例
+## 8. Example: fixing a contact form
 
-架空の Web アプリで、本文が空のまま送信できてしまう不具合を修正する例です。
+Suppose a web app accepts messages with an empty body.
 
-| 工程 | 作業内容 |
+| Stage | Work |
 |---|---|
-| 受付・計画 | 空白だけの入力も空欄として扱うかを確認し、正常な送信は維持する。 |
-| 実装・テスト | 空欄で不具合を再現するテストを追加し、修正後に正常な入力と空欄の両方を検証する。 |
-| レビュー・コミット準備 | [検証結果の記録例](verification-evidence.md)に沿って変更前後の結果を確認し、実機での確認項目を残す。 |
+| Intake and planning | Ask whether whitespace counts as empty. Preserve valid submissions. |
+| Implementation and testing | Add a test that reproduces the bug. Check both empty and valid input after the fix. |
+| Review and Commit Prep | Compare [before and after results](verification-evidence.md) and list outstanding device checks. |
 
-## 9. 採用版を更新する場合
+## 9. Changing the pinned version
 
-[更新担当者の手順](../README.md#更新担当者) では対象の外にある信頼済みの制御スクリプトを使い、開始時に対象と完全なコミット ID を指定します。Planner と Builder の間でユーザーがその組を承認し、制御側の `update-submodule` が子の実ファイルまで照合します。親の実インデックスはコミット承認まで旧版です。確認中の差異や中断時には工程を止め、親子の差分を保存して復旧状態を確認します。再試行で更新を重ねず、コミット・公開の承認は個別に行います。
+Follow the [update procedure](../README.md#update-the-pinned-version) with the same trusted controller outside the target. Specify the path and full commit ID at the start. The user approves that pair between Planner and Builder. The controller checks the actual child files through `update-submodule`. The parent index stays at the old version until commit approval. On interruption or mismatch, preserve both repositories’ changes, check recovery, and avoid applying another update over a partial one. Approve commit and publication separately.

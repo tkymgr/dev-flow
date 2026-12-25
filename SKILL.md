@@ -5,7 +5,7 @@ description: Git リポジトリで、合意済みの依頼書を起点に受付
 
 # dev-flow
 
-[dev-flow の全体像と承認のタイミング](docs/dev-flow-overview.md)
+[dev-flow の全体像と承認のタイミング](docs/dev-flow-overview.ja.md)
 
 このディレクトリを一式として扱う。入口はこのスキルとし、各工程では `roles/<role>/SKILL.md` を読む。対象リポジトリの `AGENTS.md` にある制約を全工程に適用する。変更対象下の追加指示も確認する。技術スタック、テストの入口、実装パターンは対象リポジトリから調べる。
 
@@ -26,9 +26,9 @@ description: Git リポジトリで、合意済みの依頼書を起点に受付
 
 ### 導入済み dev-flow 自体の更新
 
-Windows では [PowerShell の更新手順](README.md#windows-でのサブモジュール更新) を使う。全 OS で `submodule.status` が `verified` になったことを確認してから Builder へ進む。`restored` は旧版への復旧確認を意味する。
+Windows では [PowerShell の更新手順](README.ja.md#windows-でのサブモジュール更新) を使う。全 OS で `submodule.status` が `verified` になったことを確認してから Builder へ進む。`restored` は旧版への復旧確認を意味する。
 
-[更新担当者の手順](README.md#更新担当者) に従い、対象外の信頼済みの同じ一式から開始・再開する。`start --submodule-path .agents/skills/dev-flow --submodule-commit TARGET_SHA` を指定し、Planner 完了後に停止する。対象と完全な ID に対するユーザー承認後に限り制御側で `update-submodule RUN_ID --path .agents/skills/dev-flow --approve TARGET_SHA` を実行し、検証済みなら `run` で再開する。Builder の追加権限や手動ステージングで代替しない。中断時は親子を退避し、旧版との再照合を優先する。コミットと公開にはそれぞれ独立した承認が必要。
+[更新担当者の手順](README.ja.md#更新担当者) に従い、対象外の信頼済みの同じ一式から開始・再開する。`start --submodule-path .agents/skills/dev-flow --submodule-commit TARGET_SHA` を指定し、Planner 完了後に停止する。対象と完全な ID に対するユーザー承認後に限り制御側で `update-submodule RUN_ID --path .agents/skills/dev-flow --approve TARGET_SHA` を実行し、検証済みなら `run` で再開する。Builder の追加権限や手動ステージングで代替しない。中断時は親子を退避し、旧版との再照合を優先する。コミットと公開にはそれぞれ独立した承認が必要。
 
 ### チャットの通知基準
 
@@ -56,9 +56,9 @@ python3 flow.py status RUN_ID
 
 Mac では登録成功で ID が返る。単発の launchd ジョブは記録済みの作業ツリーで動き、最長で `awaiting-commit` まで進む。コミット承認待ちや判断が必要な停止では、保存後にラン ID 付きのローカル通知を試行する。承認や再開の判断には `status` の `phase` と `progress` を確認し、通知時にラン ID、ブランチ、必要な判断を伝える。登録失敗時は理由と再開方法を示す。同期実行に切り替える場合はユーザーの指定に従う。
 
-読み上げだけを無効にする場合は `DEV_FLOW_SPEAK=0 python3 flow.py run RUN_ID` として登録する。同期実行にも同じ設定を使える。GUI にログインし、通知許可、集中モード、音量、日本語音声は [README の利用手順](README.md#pc-の通知と読み上げ) を確認する。配信を確認できない場合も `status` で保存済みの状態を参照する。
+読み上げだけを無効にする場合は `DEV_FLOW_SPEAK=0 python3 flow.py run RUN_ID` として登録する。同期実行にも同じ設定を使える。GUI にログインし、通知許可、集中モード、音量、日本語音声は [README の利用手順](README.ja.md#pc-の通知と読み上げ) を確認する。配信を確認できない場合も `status` で保存済みの状態を参照する。
 
-スマホ通知は初期状態で OFF。`mobile status` で確認できる。設定や配信テストはユーザーの依頼に従い、秘密情報はチャットに入力させない。[スマホ通知の設定](README.md#スマホ通知の設定) を参照する。
+スマホ通知は初期状態で OFF。`mobile status` で確認できる。設定や配信テストはユーザーの依頼に従い、秘密情報はチャットに入力させない。[スマホ通知の設定](README.ja.md#スマホ通知の設定) を参照する。
 
 端末やチャットを切り替えたら同じ PC のリポジトリで `handoff RUN_ID` を確認する。ID 不明時は `handoff` や `list` で候補を照合する。起動待ち・実行中・停止処理中は二重起動しない。進捗確認だけなら再開・承認操作は行わない。
 
@@ -86,7 +86,7 @@ python3 flow.py run RUN_ID --context ANSWERS
 
 ## モデル設定
 
-[モデルと承認](README.md#モデルと承認)に従い、開始前に `python3 flow.py models`（設定指定時は `--models PATH` を追加）で送信先を確認する。既定では Builder・Reviewer は Codex、Planner・成果物レビューは Claude Opus 5.6、Intake・Commit Prep・Committer は Claude Haiku 5.5。公開前から各 CLI に依頼・報告・差分などを渡す。ユーザーが指定した役割・モデルの組み合わせを `models.toml` またはラン別の TOML で設定する。Planner が５段階の難易度を判定し、Builder と Reviewer の区分を個別に切り替える。Reviewer は `roles.reviewer.levels` に従い、単純・軽めは Sol（low）、通常・重めは Sol（medium）、難解は Astra（medium）を使う。要修正による再実行では Builder だけを１段上げる。設定の上書きが必要な場合は `start --models PATH` で TOML を明示し、共通の難易度表を使うロールは `difficulty.roles` で指定する。ラン開始時の設定と実際に指定したモデルはランの状態に残る。
+[モデルと承認](README.ja.md#モデルと承認)に従い、開始前に `python3 flow.py models`（設定指定時は `--models PATH` を追加）で送信先を確認する。既定では Builder・Reviewer は Codex、Planner・成果物レビューは Claude Opus 5.6、Intake・Commit Prep・Committer は Claude Haiku 5.5。公開前から各 CLI に依頼・報告・差分などを渡す。ユーザーが指定した役割・モデルの組み合わせを `models.toml` またはラン別の TOML で設定する。Planner が５段階の難易度を判定し、Builder と Reviewer の区分を個別に切り替える。Reviewer は `roles.reviewer.levels` に従い、単純・軽めは Sol（low）、通常・重めは Sol（medium）、難解は Astra（medium）を使う。要修正による再実行では Builder だけを１段上げる。設定の上書きが必要な場合は `start --models PATH` で TOML を明示し、共通の難易度表を使うロールは `difficulty.roles` で指定する。ラン開始時の設定と実際に指定したモデルはランの状態に残る。
 
 依頼書を省略すると `docs/request/request.md` を読み、短い依頼は `start --text TEXT` で渡せる。Planner の確定稿はランの `instruction.md` にも保存する。Codex の通常工程で指定モデルが工程開始前に非対応と判定された場合は Codex 既定で1回だけ再試行する。利用障害で勝手に別の CLI に変更しない。
 
@@ -100,7 +100,7 @@ python3 flow.py run RUN_ID --context ANSWERS
 
 報告が揃っていても、依頼と実際の変更、検証結果、未確認項目が一致するか確認する。隔離環境で必須テストが動かない場合はホストで同一差分を検証し、コマンドと結果を Reviewer と Commit Prep に渡す。再実装後は変更後のテスト結果を最終差分で更新する。
 
-新規ランの PR には変更前後の結果と確認手段を分けて記録します。書き方は[検証結果の記録](docs/verification-evidence.md)を参照してください。
+新規ランの PR には変更前後の結果と確認手段を分けて記録します。書き方は[検証結果の記録](docs/verification-evidence.ja.md)を参照してください。
 
 ## 工程
 
