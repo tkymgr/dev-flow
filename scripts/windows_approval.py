@@ -51,7 +51,7 @@ foreach ($ace in $acl.GetAccessRules($true,$true,$sid)) {
     if ($ace.IdentityReference.Value -eq 'S-1-3-0' -and
         ($ace.PropagationFlags -band [Security.AccessControl.PropagationFlags]::InheritOnly)) {continue}
     if ($ace.AccessControlType -eq 'Allow' -and ($ace.FileSystemRights -band $rights) -and
-        $ace.IdentityReference.Value -notin $trusted) {
+        $ace.IdentityReference.Value -notin ($trusted + "S-1-3-4")) {
         [Console]::Error.WriteLine('Additional write access detected: ' + $ace.FileSystemRights)
         exit 1
     }

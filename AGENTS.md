@@ -49,12 +49,14 @@ Do not start a development run in the user's project. Reply in the user's langua
    what is blocked. Retry after approval. Never change execution policies,
    disable sandboxing, request passwords in chat or enable broad unattended AI access.
 
+   On Windows, pass `-ApproveProject` with the trusted absolute project root to
+   bootstrap.ps1 only after the user accepts the scope in step 4.
    After bootstrapping, refresh the session PATH (including the user npm prefix)
    before checking authentication. If all prerequisites are present, use the **skill-installer** helper with
    `--repo tkymgr/dev-flow --path . --name dev-flow` for a fresh install.
    If unavailable, clone `https://github.com/tkymgr/dev-flow.git` into the
    absent destination. For an existing trusted installation go to step 4.
-4. For a trusted macOS or Linux checkout, offer optional per-project approval
+4. For a trusted Windows, macOS or Linux checkout, offer optional per-project approval
    during installation. Before enabling, identify the exact repository root
    and explain that the dedicated command runs outside the parent sandbox,
    can create branches, send code to AI providers and run tests through Commit

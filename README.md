@@ -29,7 +29,7 @@ The check loads model settings, starts a run and reads its status in a temporary
 
 ### Approve one trusted checkout at installation
 
-On macOS and Linux, open a trusted Git project in local Codex and send the following request.
+On Windows, macOS and Linux, open a trusted Git project in local Codex and send the following request.
 
 > Install https://github.com/tkymgr/dev-flow as a global skill and offer one-time approval through Commit Prep for this checkout only.
 
@@ -43,9 +43,21 @@ python3 -B "$INSTALL" --check --approve-project "$PWD"
 python3 -B "$INSTALL" --show-project "$PWD"
 ```
 
+On Windows, use PowerShell from the project root. The commented command revokes the registration.
+
+```powershell
+$CodexDir = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $HOME '.codex' }
+$Installer = Join-Path $CodexDir 'skills/dev-flow/scripts/install_global.py'
+py -3 -B $Installer --check --approve-project .
+py -3 -B $Installer --show-project .
+# py -3 -B $Installer --revoke-project .
+```
+
+Use local NTFS, private Codex settings, native Windows Codex CLI and Codex as Builder. If the Python executable path contains spaces, setup checks for an equivalent short path. If unavailable, use a Python installation without spaces in its path. Retain per-run approval if registration is unavailable.
+
 **Restart Codex**, open a new chat and ask “Use dev flow to fix the item count label and stop at Commit Prep.” The launcher only accepts a lowercase slug under `feature/`, `fix/` or `chore/` and a relative project Markdown request or inline text. It excludes automatic image attachments, extra write access and arbitrary flags.
 
-Approval binds to a checkout with its own .git directory. Other clones, linked worktrees, pinned copies and Windows retain the existing workflow. Authentication, managed policies or unresolved decisions can still stop a run. Codex rules are experimental and stricter rules take priority.
+Approval binds to a checkout with its own .git directory. Other clones, linked worktrees and pinned copies retain the existing workflow. Authentication, managed policies or unresolved decisions can still stop a run. Codex rules are experimental and stricter rules take priority.
 
 Revoke with `python3 -B "$INSTALL" --revoke-project "$PWD"`. The launcher uses a snapshot in `$CODEX_HOME/dev-flow-access/`. Revoke and register again after changing Python paths or updating that snapshot, then restart Codex. Revocation removes the rule and registration and archives the old copy.
 

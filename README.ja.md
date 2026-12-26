@@ -30,7 +30,7 @@ macOS は Homebrew（なければ公式インストーラーを実行）、Debia
 
 ### 信頼するプロジェクトで一度だけ実行を許可する
 
-macOS・Linux のローカル Codex では、インストール時にプロジェクトごとの事前承認を選べます。対象リポジトリを開いて次のように依頼します。
+Windows・macOS・Linux のローカル Codex では、インストール時にプロジェクトごとの事前承認を選べます。対象リポジトリを開いて次のように依頼します。
 
 > https://github.com/tkymgr/dev-flow をグローバルスキルとしてインストールし、このリポジトリだけコミット準備までの実行を事前承認できるようにしてください。
 
@@ -44,9 +44,21 @@ python3 -B "$INSTALL" --check --approve-project "$PWD"
 python3 -B "$INSTALL" --show-project "$PWD"
 ```
 
+Windows の場合は対象プロジェクトのルートで PowerShell を使います。次の例では登録と表示を行い、最後のコメント行が解除用です。
+
+```powershell
+$CodexDir = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $HOME '.codex' }
+$Installer = Join-Path $CodexDir 'skills/dev-flow/scripts/install_global.py'
+py -3 -B $Installer --check --approve-project .
+py -3 -B $Installer --show-project .
+# py -3 -B $Installer --revoke-project .
+```
+
+Windows ではローカルの NTFS、本人専用の Codex 設定領域、ネイティブ版 Codex CLI を使います。Python の実行パスに空白などがある場合は同じファイルの短いパスを確認します。利用できない場合は空白のないパスの Python を使ってください。Builder は Codex を指定します。登録できない環境では通常の承認手順を維持してください。
+
 **Codex を再起動**し、新しいチャットで「デブフローを使って、件数表示の不具合を修正し、コミット準備まで進めてください」のように依頼します。専用コマンドは `feature/`、`fix/`、`chore/` で始まる英小文字・数字・ハイフンのブランチ名と、プロジェクト内の相対パスの Markdown 依頼書またはテキストに限定されます。画像添付、追加の書き込み先、任意の実行オプションは使えません。
 
-通常の `.git` ディレクトリを持つ登録済みチェックアウトが対象です。別の clone、リンクされた worktree、固定版、Windows は従来の承認手順を使います。OS・管理者の制限やサービス認証、仕様上の判断で停止することはあります。ルールは実験的機能で、制限の強いポリシーが優先されます。
+通常の `.git` ディレクトリを持つ登録済みチェックアウトが対象です。別の clone、リンクされた worktree、固定版は従来の承認手順を使います。OS・管理者の制限やサービス認証、仕様上の判断で停止することはあります。ルールは実験的機能で、制限の強いポリシーが優先されます。
 
 解除は対象プロジェクトで次のコマンドを実行します。専用の実行基盤は `$CODEX_HOME/dev-flow-access/` に登録時の版を保存します。更新時や Python のパス変更時は解除して再登録し、Codex を再起動します。解除時は専用ルールと登録情報を削除し、旧版のコピーは退避します。
 
