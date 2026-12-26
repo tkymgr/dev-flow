@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 
+from approval_chat import check_chat
 import test_background as fixture
 
 SOURCE = Path(__file__).resolve().parents[1]
@@ -87,13 +88,18 @@ def main():
             print("Checking", shell)
             args = [shell, "-NoProfile", "-NonInteractive", "-Command"]
             call(*args, command + " fix/bad --builder-write-dir C:\\; exit $LASTEXITCODE", success=False)
-            if shell == "powershell.exe":
-                continue
-            raw = call(*args, command + " fix/example '依頼 file.md'; exit $LASTEXITCODE")
-            state = json.loads(raw)
+        baseline = call("git", "rev-parse", "HEAD")
+        for branch, request in (("fix/example", "'依頼 file.md'"), ("feature/example", "--text '表示を変更してください'")):
+            check_chat(native, repo, env, f"{command} {branch} {request}",
+                       "デブフローを使って表示を変更し、コミット準備まで進めてください。")
+            states = [json.loads(f.read_text(encoding="utf-8")) for f in (repo / ".git/dev-flow").glob("*/state.json")]
+            state, = [s for s in states if s["branch"] == branch]
             print(state["phase"], [m["role"] for m in state["role_models"]])
             assert state["phase"] == "awaiting-commit"
             assert not call("git", "diff", "--cached", "--name-only")
+            assert call("git", "rev-parse", "HEAD") == baseline
+            (repo / "edit").unlink()
+            call("git", "switch", "main")
         print(call(*installer, "--revoke-project", "."))
         assert not rule.exists()
         call(*prefix, "fix/no", "--text", "no", success=False)
