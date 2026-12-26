@@ -1,6 +1,7 @@
 """Exercise the actual app-server policy layer with a loopback Responses fixture."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 import subprocess
 import threading
 
@@ -17,7 +18,6 @@ def check_chat(native, cwd, env, command, prompt):
             tools = {tool.get("name") for tool in body.get("tools", [])}
             if not turns:
                 assert prompt in json.dumps(body["input"], ensure_ascii=False)
-            if not turns:
                 if "shell_command" in tools:
                     name, args = "shell_command", dict(command=command, timeout_ms=90000)
                 elif "exec_command" in tools or not tools:
@@ -45,6 +45,8 @@ def check_chat(native, cwd, env, command, prompt):
         url = f"http://127.0.0.1:{server.server_port}/v1"
         cmd = [str(native), "app-server", "-c", 'model_provider="fixture"', "-c",
                'model_providers.fixture={name="Fixture",base_url="' + url + '",wire_api="responses"}']
+        if os.name == "nt":
+            cmd.extend(["-c", 'windows.sandbox="unelevated"'])
         proc = subprocess.Popen(cmd, env=env, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                 encoding="utf-8", text=True)
         timer = threading.Timer(150, proc.kill)
@@ -68,6 +70,7 @@ def check_chat(native, cwd, env, command, prompt):
                          approvalPolicy="on-request", approvalsReviewer="user", ephemeral=True))
                 elif obj.get("id") == 2:
                     r = obj["result"]
+                    print("Parent permissions:", r["sandbox"], r["approvalPolicy"], r["approvalsReviewer"])
                     assert r["sandbox"]["type"] == "workspaceWrite" and r["approvalPolicy"] == "on-request"
                     assert r["approvalsReviewer"] == "user"
                     send(id=3, method="turn/start", params=dict(threadId=r["thread"]["id"],
@@ -80,7 +83,7 @@ def check_chat(native, cwd, env, command, prompt):
                             print((item.get("aggregatedOutput") or "")[-900:])
                         commands.append(item.get("exitCode"))
                 elif obj.get("method") == "turn/completed":
-                    assert obj["params"]["turn"]["status"] == "completed"
+                    assert obj["params"]["turn"]["status"] == "completed", obj["params"]["turn"].get("error")
                     break
             else:
                 raise AssertionError("App-server ended without completing the test turn")
