@@ -1,0 +1,7 @@
+# Copy to docs/prompts/preflight.toml in the project. Uncomment only required items.
+# Use executable names, never commands. List environment variable names, never values.
+# tools = ["node", "pnpm"]
+# env = ["TEST_DATABASE_URL"]
+# files = [".env.test"]
+# write_dirs = ["~/.cache/my-project"]
+# network = true

@@ -21,13 +21,19 @@ description: >-
 - グローバル版はそのまま使える。対象に dev-flow のサブモジュールや `AGENTS.md` を追加する必要はない。
 - プロジェクトが `.agents/skills/dev-flow` をサブモジュールとして固定している場合、通常の開発ではその版の `SKILL.md` と実行基盤を優先する。未初期化ならその旨を伝え、グローバル版に自動で切り替えない。固定版自体の更新は下記の専用手順に従う。
 
+## 開発前の診断
+
+- 新規の自動実行では、対象のクリーンな作業ツリーで `python3 flow.py preflight --branch BRANCH --require-ai --check-auth --probe-write` を実行する。モデル・ベース・再試行回数・追加書き込み先は予定する `start` と同じ引数を使う。認証確認には外部通信、一時ファイルの試験には書き込みが伴う。読み取り専用の診断依頼では後者 2 オプションを付けず、ランを作らない。
+- `errors` があれば原因を解消して再診断する。`warnings` は実際のビルド・テスト手順と照合する。特に依存関係、キャッシュ、ネットワーク、サービス、バックグラウンド環境の違いを確認する。GitHub 公開だけに必要な認証不備で開発を止めない。
+- プロジェクトの `docs/prompts/preflight.toml` は要件の申告であり、権限追加の承認ではない。外部ディレクトリへの書き込みが必要なら用途と対象を確認し、許可された既存ディレクトリだけを `--builder-write-dir` で渡す。個人の認証情報を表示したり、サンドボックスや承認を無効化したりしない。[診断の詳細](README.ja.md#開発前の診断)
+
 ## 開始と再開
 
 - macOS・Linux で CLI が見つからない場合は、導入時に使った `$HOME/.local/bin` や Homebrew の bin を実行セッションの PATH に追加する。Python は 3.11 以上の実体を選ぶ。Codex のみで導入した場合、新規ランにはスキル内の `templates/models-codex.toml` を `--models` で渡す（プロジェクト指定があれば優先）。
 
 - 新規の依頼では合意済みの依頼書を特定する。指定されたファイルを使い、場所の指定がなければリポジトリ内の既定を探す。チャット上の依頼で実行の指示を受けた場合は、依頼を一時ファイルに保存して使える。
 - 既存変更を保持する。変更のある作業ツリーでは、新規ランを元のツリーで開始せず、隔離した作業ツリーを使用する。ユーザーの変更が依頼の入力に必要な場合は、勝手にコピーしたり破棄したりせず、対象を確認する。
-- 下記では `flow.py` を、このスキル内の `scripts/flow.py` の実パスに置き換える。Python 3.11 以降と設定に応じてログイン済みの Codex CLI・Claude Code を使う。対象リポジトリで `python3 flow.py start REQUEST --branch BRANCH` を実行する。detached HEAD の場合や依頼でベースが指定されている場合は `--base TARGET` を渡す。
+- 下記では `flow.py` を、このスキル内の `scripts/flow.py` の実パスに置き換える。Python 3.11 以降と設定に応じてログイン済みの Codex CLI・Claude Code を使う。対象リポジトリで `python3 flow.py start REQUEST --branch BRANCH` を実行し、自動実行には `--require-ai` を付ける。detached HEAD の場合や依頼でベースが指定されている場合は `--base TARGET` を渡す。
 - ブランチ名の指定がなければ、依頼の主目的から接頭辞を選び、変更を表す短い英語の kebab-case を続ける。機能追加・機能改善は `feature/`、既存の動作の不具合修正は `fix/`、文書・依存関係・開発ツールなどの保守は `chore/` を使う。例は `feature/add-search-history`、`fix/contact-form-retry`、`chore/update-readme-description`。ブランチ名が指定されている場合は、その名前を `--branch` に渡す。
 - リポジトリ内の依頼書と同じディレクトリにある参考画像はランに保存し、Planner と Builder に添付する。明示した画像だけを使う場合や、依頼書をリポジトリ外に置く場合は `start --image PATH` を画像ごとに指定する。
 - `start --role-timeout SECONDS` で工程ごとの制限時間を設定できる。既定の `0` は無制限。ビルドやテストで作業ツリー外への書き込みが必要なら、対象の既存ディレクトリを `start --builder-write-dir PATH` で指定できる。他の工程は読み取り専用で実行する。
@@ -58,7 +64,8 @@ Mac からでもスマホからでも、実行依頼では `start` 後に同じ 
 Mac を起動して GUI にログインし、利用する CLI に認証済みのユーザーで操作する。Git、選択した CLI とテスト用ツールが絶対パスの PATH エントリから見つかることを確認する。以下の `flow.py` はスキル内の `scripts/flow.py` に置き換える。
 
 ```sh
-python3 flow.py start REQUEST --branch feature/example
+python3 flow.py preflight --branch feature/example --require-ai --check-auth --probe-write
+python3 flow.py start REQUEST --branch feature/example --require-ai
 # 以下の RUN_ID を出力の id に置き換える
 python3 flow.py run RUN_ID
 python3 flow.py status RUN_ID

@@ -14,6 +14,7 @@ import uuid
 
 import execution as jobs
 import ntfy
+import preflight
 import pushcut
 import submodule_update as modules
 from notifications import delivery, operation, role_completion, save_notice, submodule_wait
@@ -77,12 +78,6 @@ def request_images(request_path, explicit):
 
 def start(directory, args):
     settings = load_models(args.models)
-    if os.name == "nt":
-        levels = [None, *settings["difficulty"]["levels"]]
-        require(all(model_for(settings, "builder", level, retry)["provider"] == "codex"
-                    for level in levels
-                    for retry in range(min(args.max_retries, len(settings["difficulty"]["escalation"])) + 1)),
-                "Windows では Builder に Codex を指定してください。")
     request_path = Path(args.request or "docs/request/request.md").expanduser().resolve()
     if args.text is not None:
         require(args.request is None, "Specify either a request file or --text.")
@@ -100,8 +95,10 @@ def start(directory, args):
             "--builder-write-dir must name an existing directory.")
     baseline = git("rev-parse", "HEAD")
     spec = modules.declare(args, builder_dirs, baseline)
-    require(not git("status", "--porcelain", "--ignore-submodules=none"),
-            "Start from a clean checkout or a fresh worktree.")
+    report = preflight.diagnose(settings, args, directory)
+    for warning in report["warnings"]:
+        print(f"preflight: {warning}", file=sys.stderr)
+    require(report["ready"], "\n".join(report["errors"]))
     base = args.base or git("branch", "--show-current")
     require(base, "Specify the target base branch explicitly with --base.")
     git("check-ref-format", "--branch", base)
@@ -515,7 +512,20 @@ def parser():
     models.add_argument("--models", help="TOML overrides for this run")
     models.add_argument("--difficulty")
     models.add_argument("--retries", type=nonnegative_integer, default=0)
+    check = commands.add_parser("preflight", help="Check prerequisites without creating a run.")
+    check.add_argument("--branch")
+    check.add_argument("--base")
     create = commands.add_parser("start")
+    for target in (check, create):
+        target.add_argument("--max-retries", type=nonnegative_integer,
+                            default=os.environ.get("DEV_FLOW_MAX_REVIEW_RETRIES", "1"))
+        target.add_argument("--models", help="TOML overrides for this run")
+        target.add_argument("--builder-write-dir", action="append", default=[],
+                            help="Additional Builder write directory (repeatable).")
+        target.add_argument("--check-auth", action="store_true", help="Check CLI sign-in status.")
+        target.add_argument("--probe-write", action="store_true",
+                            help="Create and remove a temporary file in the root and explicit Builder directories.")
+        target.add_argument("--require-ai", action="store_true", help="Require AI tools for automated roles.")
     create.add_argument("request", nargs="?", help="Request file (default: docs/request/request.md).")
     create.add_argument("--text", help="Use an inline request instead of a request file.")
     create.add_argument("--branch", required=True,
@@ -527,12 +537,7 @@ def parser():
     update.add_argument("run")
     update.add_argument("--path", required=True)
     update.add_argument("--approve", required=True)
-    create.add_argument("--max-retries", type=nonnegative_integer,
-                        default=os.environ.get("DEV_FLOW_MAX_REVIEW_RETRIES", "1"))
-    create.add_argument("--models", help="TOML overrides for this run")
     create.add_argument("--image", action="append", default=[], help="Reference image (repeatable).")
-    create.add_argument("--builder-write-dir", action="append", default=[],
-                        help="Grant Builder write access to an additional directory (repeatable).")
     create.add_argument("--role-timeout", type=nonnegative_integer,
                         default=os.environ.get("DEV_FLOW_ROLE_TIMEOUT", "0"),
                         help="Maximum seconds per role invocation; 0 means unlimited.")
@@ -675,6 +680,14 @@ def common_directory():
 
 def main():
     args = parser().parse_args()
+    if args.command == "preflight":
+        try:
+            os.chdir(git("rev-parse", "--show-toplevel"))
+            report = preflight.diagnose(load_models(args.models), args, common_directory())
+        except (ValueError, RuntimeError, OSError) as error:
+            report = dict(ready=False, errors=[str(error)], warnings=[])
+        show(report)
+        return 0 if report["ready"] else 1
     if args.command == "models":
         os.chdir(git("rev-parse", "--show-toplevel"))
         settings = load_models(args.models)

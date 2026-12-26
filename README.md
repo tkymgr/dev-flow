@@ -180,6 +180,39 @@ Windows holds directory handles to prevent directory swaps. It rejects paths thr
 3. Find the backup directory under the run using `submodule.backup` in `state.json`. It contains the old `index` and original files under child-relative paths such as `files/scripts/change`. An editor with an open handle can still modify a moved file, so backups survive successful updates. Recovery checks the original HEAD reference, SHA-256 of the backup index, every byte of the actual index, the parent gitlink, and the child files. Even an index format change prevents confirmation. The NUL-separated `absent-dirs` file records the first missing parent of each new path. If adding `new/sub/item` leaves even an empty `new/`, confirm ownership and move it outside the worktree to preserve any concurrent work.
 4. If only temporary metadata advanced and the old state checks out, the status is `restored`. For `running` or `recovery`, preserve concurrent changes and coordinate with their owners to restore the old ID, HEAD reference, index, and files. Avoid bulk resets or deletions. Repeat the same update command to verify recovery, then obtain fresh approval before retrying. After a mismatch at `verified`, restore the target and recheck the interrupted stage. To roll back after a parent commit, start a new run targeting the old ID.
 
+## Check readiness before development
+
+Every `start` checks the environment before creating a run or branch. For automated development the skill also checks sign-in and write access first. To inspect a project without starting a run, use its root directory. Set `FLOW=.agents/skills/dev-flow/scripts/flow.py` for a pinned checkout.
+
+```sh
+FLOW="${CODEX_HOME:-$HOME/.codex}/skills/dev-flow/scripts/flow.py"
+python3 "$FLOW" preflight --branch feature/example --require-ai --check-auth --probe-write
+```
+
+A nonempty JSON `errors` list means exit code 1. Resolve those issues and retry. Warnings do not block startup. Checks cover Git state, branch names, locks, permissions, selected AI providers and common root manifests. For example, missing Node dependencies trigger a warning.
+
+| Option | Effect |
+|---|---|
+| `--require-ai` | Require all AI CLIs reachable through Commit Prep, including retry tiers. Without it, manual workflows receive warnings. |
+| `--check-auth` | Run CLI login status checks. They may use the network. Discard output and limit each to 10 seconds. With `--require-ai`, unverified AI sign-in blocks startup. GitHub CLI issues remain warnings. |
+| `--probe-write` | Create, write and remove a temporary file in the worktree root and each explicit `--builder-write-dir`. Otherwise only inspect OS permissions. |
+
+All three options also work with `start`. Match the planned `--models`, `--base`, `--max-retries` and `--builder-write-dir` options. Plain `preflight` skips login and write probes.
+
+### Project requirements
+
+Optionally copy the [template](templates/preflight.toml) to the project's `docs/prompts/preflight.toml`. Include only requirements you need. Never put secrets in this file.
+
+```toml
+tools = ["node", "pnpm"]
+env = ["TEST_DATABASE_URL"]
+files = [".env.test"]
+write_dirs = ["~/.cache/my-project"]
+network = true
+```
+
+Listed tools, nonempty environment variables, readable project files and existing writable directories are required. For an external cache, review the scope before passing `--builder-write-dir "$HOME/.cache/my-project"`. The configuration grants no permissions. `network` adds a reminder. These checks cannot guarantee model access, child sandbox permissions, connectivity or a successful build.
+
 ## Start your first run
 
 Open a Codex chat at the project root and try this request.
