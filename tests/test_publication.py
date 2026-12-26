@@ -56,9 +56,12 @@ class PublicationTests(unittest.TestCase):
     def publish(self, *flags):
         args = flow.parser().parse_args(["publish", self.run["id"], "--approve", "after", *flags])
         def git(*parts):
+            if parts[0] == "--no-optional-locks":
+                self.assertEqual(parts[1], "status")
+                return ""
             if parts[0] == "push":
                 self.pushes.append(parts)
-            return {"rev-parse": "after", "status": "", "-c": "source.swift\ntest.swift",
+            return {"rev-parse": "after", "-c": "source.swift\ntest.swift",
                     "show": "English subject", "remote": "origin", "push": ""}[parts[0]]
         with patch.dict(os.environ, {}, clear=True), patch.object(flow, "check_checkout"), \
                 patch.object(flow, "command", side_effect=self.github), patch.object(flow, "git", side_effect=git):

@@ -118,8 +118,8 @@ From the parent root, replace `REQUEST` with the path to your request file.
 ```sh
 SUB=.agents/skills/dev-flow
 git ls-tree HEAD -- "$SUB"
-git status --short --ignored
-git -C "$SUB" status --short --ignored
+git --no-optional-locks status --short --ignored
+git --no-optional-locks -C "$SUB" status --short --ignored
 python3 "$FLOW" start REQUEST --branch chore/update-flow \
   --submodule-path "$SUB" --submodule-commit "$TARGET_SHA"
 # Set RUN_ID to the id returned by start. Run Intake, then Planner.
@@ -154,8 +154,8 @@ $Flow = 'C:\tools\dev-flow\scripts\flow.py'
 $Sub = '.agents/skills/dev-flow'
 $Target = Read-Host 'Full target commit ID'
 git ls-tree HEAD -- $Sub
-git status --short --ignored
-git -C $Sub status --short --ignored
+git --no-optional-locks status --short --ignored
+git --no-optional-locks -C $Sub status --short --ignored
 py -3 $Flow start --text 'Update dev-flow to the specified commit' --branch chore/update-flow --submodule-path $Sub --submodule-commit $Target
 $RunId = Read-Host 'Run ID returned by start'
 py -3 $Flow run $RunId
@@ -198,6 +198,8 @@ A nonempty JSON `errors` list means exit code 1. Resolve those issues and retry.
 | `--probe-write` | Create, write and remove a temporary file in the worktree root and each explicit `--builder-write-dir`. Otherwise only inspect OS permissions. |
 
 All three options also work with `start`. Match the planned `--models`, `--base`, `--max-retries` and `--builder-write-dir` options. Plain `preflight` skips login and write probes.
+
+Preflight and branch creation each wait up to three seconds for temporary index locks. If a lock persists, check for another Git operation. dev-flow never removes that lock. Monitor with `flow.py status RUN_ID` or `git --no-optional-locks status -sb`.
 
 ### Run through Commit Prep in one invocation
 

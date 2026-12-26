@@ -59,7 +59,7 @@ def checkout(branch):
 
 
 def require_clean(path):
-    require(not git("-C", path, "status", "--porcelain", "--ignore-submodules=none"),
+    require(not git("--no-optional-locks", "-C", path, "status", "--porcelain", "--ignore-submodules=none"),
             f"未コミットの変更があります。{path}")
 
 

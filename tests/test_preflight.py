@@ -5,6 +5,8 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import threading
+import shutil
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -97,6 +99,58 @@ class PreflightTests(unittest.TestCase):
         self.assertEqual(data["write_probes"], [])
         self.cli("start", "--branch", "feature/write", "--text", "task", *args, success=False)
         self.assertEqual(self.git("branch", "--show-current"), "main")
+
+    def test_transient_lock_then_start(self):
+        lock = self.repo / ".git/index.lock"
+        lock.touch()
+        timer = threading.Timer(0.7, lock.unlink)
+        timer.start()
+        self.addCleanup(timer.join)
+        result = self.cli("start", "--branch", "feature/wait", "--text", "test")
+        self.assertEqual(json.loads(result.stdout)["phase"], "intake")
+        self.assertEqual(self.git("branch", "--show-current"), "feature/wait")
+
+    def test_edit_during_lock_wait_blocks_start(self):
+        lock = self.repo / ".git/index.lock"
+        lock.touch()
+
+        def finish():
+            (self.repo / "other-edit").write_text("keep")
+            lock.unlink()
+
+        timer = threading.Timer(0.7, finish)
+        timer.start()
+        self.addCleanup(timer.join)
+        result = self.cli("start", "--branch", "feature/wait", "--text", "test", success=False)
+        self.assertIn("clean checkout", result.stderr)
+        self.assertEqual(self.git("branch", "--show-current"), "main")
+        self.assertEqual((self.repo / "other-edit").read_text(), "keep")
+
+    @unittest.skipIf(os.name == "nt", "POSIX git shim")
+    def test_racing_lock_at_switch(self):
+        real_git = shutil.which("git")
+        shim = self.temp / "git"
+        shim.write_text(f"""#!{sys.executable}
+import os, sys, subprocess
+from pathlib import Path
+if "status" in sys.argv:
+    assert "--no-optional-locks" in sys.argv
+    assert os.getenv("GIT_OPTIONAL_LOCKS") == "0"
+if sys.argv[1] == "switch" and not Path(".git/injected").exists():
+    Path(".git/injected").touch()
+    lock = Path(".git/index.lock")
+    lock.touch()
+    try:
+        sys.exit(subprocess.call([{real_git!r}, *sys.argv[1:]]))
+    finally:
+        lock.unlink()
+os.execv({real_git!r}, [{real_git!r}, *sys.argv[1:]])
+""")
+        shim.chmod(0o755)
+        self.env["PATH"] = str(self.temp) + os.pathsep + self.env["PATH"]
+        self.cli("start", "--branch", "feature/race", "--text", "test")
+        self.assertTrue((self.repo / ".git/injected").exists())
+        self.assertEqual(self.git("branch", "--show-current"), "feature/race")
 
     def test_locks_dirty_tree_and_branch(self):
         lock = self.repo / ".git/index.lock"

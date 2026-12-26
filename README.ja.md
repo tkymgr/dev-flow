@@ -111,8 +111,8 @@ git -C .agents/skills/dev-flow rev-parse HEAD
 ```sh
 SUB=.agents/skills/dev-flow
 git ls-tree HEAD -- "$SUB"
-git status --short --ignored
-git -C "$SUB" status --short --ignored
+git --no-optional-locks status --short --ignored
+git --no-optional-locks -C "$SUB" status --short --ignored
 python3 "$FLOW" start REQUEST --branch chore/update-flow \
   --submodule-path "$SUB" --submodule-commit "$TARGET_SHA"
 # RUN_ID に開始結果の id を設定し、受付と計画を順に実行する
@@ -145,8 +145,8 @@ $Flow = 'C:\tools\dev-flow\scripts\flow.py'
 $Sub = '.agents/skills/dev-flow'
 $Target = Read-Host '更新先の完全なコミット ID'
 git ls-tree HEAD -- $Sub
-git status --short --ignored
-git -C $Sub status --short --ignored
+git --no-optional-locks status --short --ignored
+git --no-optional-locks -C $Sub status --short --ignored
 py -3 $Flow start --text 'dev-flow を指定版に更新' --branch chore/update-flow --submodule-path $Sub --submodule-commit $Target
 $RunId = Read-Host 'start が返した id'
 py -3 $Flow run $RunId
@@ -189,6 +189,8 @@ JSON の `errors` が空なら終了コードは 0 です。1 のときは原因
 | `--probe-write` | 作業ルートと明示した `--builder-write-dir` で一時ファイルを作成・書き込み・削除します。省略時は OS のアクセス権を調べます。 |
 
 3 オプションは `start` にも指定できます。診断と開始で `--models`、`--base`、`--max-retries`、`--builder-write-dir` を揃えてください。引数なしの `preflight` は認証や書き込み試験を行いません。
+
+一時的な `index.lock` は診断時とブランチ作成時に各最大3秒待ちます。継続する場合は他の Git 操作の完了を確認してください。ロックは削除しません。進捗の確認には `flow.py status RUN_ID` を使い、Git の状態は `git --no-optional-locks status -sb` で確認します。
 
 ### 一度の実行でコミット準備まで進める
 

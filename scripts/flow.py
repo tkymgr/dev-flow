@@ -10,6 +10,7 @@ import re
 import shutil
 import sys
 import tempfile
+import time
 import uuid
 
 import execution as jobs
@@ -76,6 +77,28 @@ def request_images(request_path, explicit):
     return []
 
 
+def switch_for_start(args, baseline, original_branch, submodule):
+    # A different reader can take the index between preflight and git switch.
+    lock = Path(git("rev-parse", "--absolute-git-dir")) / "index.lock"
+    deadline = time.monotonic() + preflight.INDEX_WAIT
+    options = ["--no-recurse-submodules"] if submodule else []
+    while True:
+        require(preflight.wait_for_index(lock, deadline), preflight.LOCK_MESSAGE)
+        require(git("rev-parse", "HEAD") == baseline and git("branch", "--show-current") == original_branch,
+                "Checkout changed while preparing the run.")
+        require(not git("--no-optional-locks", "status", "--porcelain", "--ignore-submodules=none"),
+                "Worktree changed while preparing the run.")
+        try:
+            git("switch", *options, "-c", args.branch, env=os.environ | {"LC_ALL": "C"})
+            return
+        except RuntimeError as error:
+            # Retry only Git's exclusive index acquisition failure, never hooks or other errors.
+            if not re.search(r"^fatal: Unable to create '[^\n]*index\.lock': File exists", str(error)):
+                raise
+            require(time.monotonic() < deadline, preflight.LOCK_MESSAGE)
+            time.sleep(0.1)
+
+
 def start(directory, args):
     settings = load_models(args.models)
     request_path = Path(args.request or "docs/request/request.md").expanduser().resolve()
@@ -93,13 +116,14 @@ def start(directory, args):
                     for path in args.builder_write_dir]
     require(all(Path(path).is_dir() for path in builder_dirs),
             "--builder-write-dir must name an existing directory.")
+    original_branch = git("branch", "--show-current")
     baseline = git("rev-parse", "HEAD")
     spec = modules.declare(args, builder_dirs, baseline)
     report = preflight.diagnose(settings, args, directory)
     for warning in report["warnings"]:
         print(f"preflight: {warning}", file=sys.stderr)
     require(report["ready"], "\n".join(report["errors"]))
-    base = args.base or git("branch", "--show-current")
+    base = args.base or original_branch
     require(base, "Specify the target base branch explicitly with --base.")
     git("check-ref-format", "--branch", base)
     git("check-ref-format", "--branch", args.branch)
@@ -113,10 +137,7 @@ def start(directory, args):
         target = f"reference-{index}{image.suffix.lower()}"
         shutil.copyfile(image, folder / target)
         image_files.append(target)
-    if spec:
-        git("switch", "--no-recurse-submodules", "-c", args.branch)
-    else:
-        git("switch", "-c", args.branch)
+    switch_for_start(args, baseline, original_branch, spec)
     run = {"audit_status": "pending", "quality_version": 2, "id": run_id, "worktree": str(Path.cwd().resolve()),
            "branch": args.branch, "base": base, "baseline": baseline,
            "phase": "intake", "attempt": 1, "retries": 0, "max_retries": args.max_retries,
@@ -363,7 +384,7 @@ def publish(folder, run, args):
     require(run["phase"] in ("awaiting-publish", "publishing"), "A reviewed commit is required.")
     require(args.approve == run["commit"] == git("rev-parse", "HEAD"),
             "Approval must identify the current reviewed commit.")
-    require(not git("status", "--porcelain", "--ignore-submodules=none"),
+    require(not git("--no-optional-locks", "status", "--porcelain", "--ignore-submodules=none"),
             "The worktree has additional changes.")
     copy = publication_copy(folder, run, args)
     require(copy["body"] and copy["title"], "A PR title and body are required.")
@@ -467,7 +488,7 @@ def revise(folder, run, args):
     require(run["phase"] == "published" and run.get("audit_status") == "changes-requested",
             "修正対象の指摘がありません。")
     require(len(run["audits"]) < MAX_REVIEWS, "修正回数が上限に達しました。")
-    require(git("rev-parse", "HEAD") == run["commit"] and not git("status", "--porcelain"),
+    require(git("rev-parse", "HEAD") == run["commit"] and not git("--no-optional-locks", "status", "--porcelain"),
             "公開コミットのクリーンな作業ツリーで再開してください。")
     current = materials(folder, run)
     require(current["pr"]["state"] == "OPEN", "PR が開いていません。")
@@ -507,7 +528,7 @@ def finalize(folder, run, args):
         current = git("branch", "--show-current")
         require(current in ("", run["branch"]) and git("rev-parse", "HEAD") == run["commit"],
                 "The original worktree is no longer at the published commit.")
-        require(not git("status", "--porcelain", "--ignore-submodules=none"),
+        require(not git("--no-optional-locks", "status", "--porcelain", "--ignore-submodules=none"),
                 "The worktree has additional changes.")
     with operation(run["id"], folder, ("finalize-operation", run["commit"])) as persist:
         if current:
@@ -712,6 +733,8 @@ def common_directory():
 
 
 def main():
+    # Inherit this in role CLIs too. Git still takes mandatory locks for writes.
+    os.environ["GIT_OPTIONAL_LOCKS"] = "0"
     args = parser().parse_args()
     if args.command == "preflight":
         try:

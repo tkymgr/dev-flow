@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import tomllib
 
 from operations import executable, git, provider_command, require
@@ -91,15 +92,37 @@ def mac_sandbox_probe():
     return "denied" if b"sandbox_apply" in result.stderr else "unverified"
 
 
+INDEX_WAIT = 3.0
+LOCK_MESSAGE = ("index.lock: 3 秒待っても Git のロックが解消しません。"
+                "他の Git 操作が完了したか確認してください。ロックは削除していません。")
+
+
+def wait_for_index(lock, deadline):
+    while os.path.lexists(lock):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return False
+        time.sleep(min(0.1, remaining))
+    return True
+
+
 def check_git(args, errors):
     git_dir = Path(git("rev-parse", "--absolute-git-dir"))
-    if git("--no-optional-locks", "status", "--porcelain", "--ignore-submodules=none"):
+    lock = git_dir / "index.lock"
+    deadline = time.monotonic() + INDEX_WAIT
+    while True:
+        unlocked = wait_for_index(lock, deadline)
+        dirty = git("--no-optional-locks", "status", "--porcelain", "--ignore-submodules=none")
+        if not unlocked or (os.path.lexists(lock) and time.monotonic() >= deadline):
+            errors.append(LOCK_MESSAGE)
+            break
+        if not os.path.lexists(lock):
+            break
+    if dirty:
         errors.append("Start from a clean checkout or a fresh worktree. 既存変更を保持してください。")
     if any((git_dir / item).exists() for item in ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD",
                                                  "rebase-merge", "rebase-apply", "sequencer")):
         errors.append("進行中の Git 操作を確認して完了してから再試行してください。")
-    if (git_dir / "index.lock").exists():
-        errors.append("index.lock: 他の Git 操作を確認し、完了後に再試行してください。")
     try:
         git("rev-parse", "--verify", "HEAD")
     except RuntimeError:
