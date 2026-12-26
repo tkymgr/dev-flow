@@ -27,6 +27,28 @@ Start with normal permissions. Approve requested network or write access, admini
 
 The check loads model settings, starts a run and reads its status in a temporary Git repository. It sends no development task to an AI and makes no GitHub changes. Try `$dev-flow` on your next turn.
 
+### Approve one trusted checkout at installation
+
+On macOS and Linux, open a trusted Git project in local Codex and send the following request.
+
+> Install https://github.com/tkymgr/dev-flow as a global skill and offer one-time approval through Commit Prep for this checkout only.
+
+Review the exact root and AI providers before opting in. A [Codex command rule](https://developers.openai.com/codex/rules/) lets future chats invoke the dedicated launcher outside the parent sandbox. This includes branch creation, sending requests, code and diffs to AI providers, editing and testing. Trust the checkout and its Git configuration first. Child role permissions remain in place. The launcher cannot commit, publish, merge or release.
+
+For an existing global installation, run these commands at the project root. To create the global link and register together, use `python3 scripts/install_global.py --approve-project /absolute/project/path` from dev-flow.
+
+```sh
+INSTALL="${CODEX_HOME:-$HOME/.codex}/skills/dev-flow/scripts/install_global.py"
+python3 -B "$INSTALL" --check --approve-project "$PWD"
+python3 -B "$INSTALL" --show-project "$PWD"
+```
+
+**Restart Codex**, open a new chat and ask “Use dev flow to fix the item count label and stop at Commit Prep.” The launcher only accepts a lowercase slug under `feature/`, `fix/` or `chore/` and a relative project Markdown request or inline text. It excludes automatic image attachments, extra write access and arbitrary flags.
+
+Approval binds to a checkout with its own .git directory. Other clones, linked worktrees, pinned copies and Windows retain the existing workflow. Authentication, managed policies or unresolved decisions can still stop a run. Codex rules are experimental and stricter rules take priority.
+
+Revoke with `python3 -B "$INSTALL" --revoke-project "$PWD"`. The launcher uses a snapshot in `$CODEX_HOME/dev-flow-access/`. Revoke and register again after changing Python paths or updating that snapshot, then restart Codex. Revocation removes the rule and registration and archives the old copy.
+
 ### Permissions during development
 
 The installation check does not exercise project builds, tests or live model access. dev-flow explicitly requests Codex `workspace-write` for Builder and `read-only` for other roles. Claude Code uses `acceptEdits` with a Bash sandbox for Builder and `dontAsk` otherwise. A denied operation can fail without prompting.

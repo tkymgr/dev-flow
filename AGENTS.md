@@ -43,17 +43,30 @@ Do not start a development run in the user's project. Reply in the user's langua
 
    For Codex-only use `--codex-only` or `-CodexOnly`. The bootstrap installs
    missing tools, calls the Codex skill-installer helper when available (otherwise
-   Git), then performs step 4. Require PASS. If approval, administrator access,
+   Git), then runs the offline check. Require PASS. Still handle the optional
+   project approval in step 4 if the user requested it. If approval, administrator access,
    developer tools, license acceptance or sign-in are required, tell the user
    what is blocked. Retry after approval. Never change execution policies,
-   disable sandboxing, request passwords in chat or enable unattended AI access.
+   disable sandboxing, request passwords in chat or enable broad unattended AI access.
 
    After bootstrapping, refresh the session PATH (including the user npm prefix)
    before checking authentication. If all prerequisites are present, use the **skill-installer** helper with
    `--repo tkymgr/dev-flow --path . --name dev-flow` for a fresh install.
    If unavailable, clone `https://github.com/tkymgr/dev-flow.git` into the
    absent destination. For an existing trusted installation go to step 4.
-4. Run the installed checker with the selected interpreter. In a POSIX shell:
+4. For a trusted macOS or Linux checkout, offer optional per-project approval
+   during installation. Before enabling, identify the exact repository root
+   and explain that the dedicated command runs outside the parent sandbox,
+   can create branches, send code to AI providers and run tests through Commit
+   Prep. This is persistent for that checkout and can also be invoked by future
+   chats. Never enable it without explicit consent to this scope. If accepted,
+   append `--approve-project "/absolute/project/root"` to the installed checker
+   below once. This uses the official Codex rules feature. Restart Codex after
+   installing the rule. No full access or Claude bypass is needed. Do not
+   register the skill checkout itself unless it is the user's selected project.
+   If declined or unsupported, keep the normal per-run approval flow.
+
+   Run the installed checker with the selected interpreter. In a POSIX shell:
 
    ```sh
    python3 -B "${CODEX_HOME:-$HOME/.codex}/skills/dev-flow/scripts/install_global.py" --check

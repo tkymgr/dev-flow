@@ -51,9 +51,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true",
                         help="Verify this installation without creating a link")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--approve-project", type=Path, help="After informed consent, register one trusted checkout.")
+    group.add_argument("--show-project", type=Path, help="Show the installed command for a checkout.")
+    group.add_argument("--revoke-project", type=Path, help="Remove the approval for a checkout.")
     args = parser.parse_args()
     if sys.version_info < (3, 11):
         raise SystemExit("Python 3.11 or newer is required")
+    home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").expanduser()
+    if args.show_project or args.revoke_project:
+        import project_access
+        action = project_access.describe if args.show_project else project_access.revoke
+        print(action(home.resolve(), (args.show_project or args.revoke_project).expanduser().resolve()))
+        return
     if not shutil.which("git"):
         raise SystemExit("Git is required on PATH")
     print(f"Python {sys.version.split()[0]}, Git: {shutil.which('git')}")
@@ -61,7 +71,6 @@ def main():
         print(f"{tool}: {shutil.which(tool) or 'missing from PATH'}")
 
     source = Path(__file__).resolve().parents[1]
-    home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").expanduser()
     target = home.absolute() / "skills" / "dev-flow"
     created = False
     if not args.check:
@@ -79,6 +88,10 @@ def main():
         if created and target.is_symlink() and target.readlink() == source:
             target.unlink()
         raise
+    if args.approve_project:
+        import project_access
+        prefix = project_access.approve(home.resolve(), args.approve_project.expanduser().resolve(), source)
+        print("Restart Codex to load the project rule. Command:", prefix)
     print(f"PASS: {target} -> {source} (models, start, status)")
     print("Provider sign-in and live AI/GitHub operations were not tested.")
 
@@ -86,5 +99,5 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as error:
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
         raise SystemExit(str(error)) from None

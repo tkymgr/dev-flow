@@ -111,7 +111,7 @@ def start(directory, args):
     if args.learn_agents:
         require(Path("AGENTS.md").is_file(),
                 "Copy or create the project's AGENTS.md before enabling --learn-agents.")
-    images = request_images(request_path, args.image)
+    images = [] if getattr(args, "approved", False) else request_images(request_path, args.image)
     builder_dirs = [str(Path(path).expanduser().resolve(strict=True))
                     for path in args.builder_write_dir]
     require(all(Path(path).is_dir() for path in builder_dirs),
@@ -732,10 +732,11 @@ def common_directory():
     return Path(git("rev-parse", "--git-common-dir")).resolve() / "dev-flow"
 
 
-def main():
+def main(*, approved=False):
     # Inherit this in role CLIs too. Git still takes mandatory locks for writes.
     os.environ["GIT_OPTIONAL_LOCKS"] = "0"
     args = parser().parse_args()
+    args.approved = approved
     if args.command == "preflight":
         try:
             os.chdir(git("rev-parse", "--show-toplevel"))
