@@ -31,6 +31,26 @@ Whether you work alone or on a team, adapt the workflow to fit your project. I h
 
 [日本語の導入手順](README.ja.md#新しいプロジェクトに導入する)
 
+### Use one checkout across projects
+
+Run once from the root of a trusted dev-flow checkout.
+
+```sh
+python3 scripts/install_global.py
+```
+
+This links `$CODEX_HOME/skills/dev-flow` (default `~/.codex/skills/dev-flow`) to the checkout and leaves any other installation untouched. Windows requires symlink privileges. Changes affect every project using the link. Keep the checkout in place and avoid updating it during a run.
+
+Open a new Codex chat in the target Git project and try the following request.
+
+> $dev-flow Use the agreed request in docs/request/request.md and stop at Commit Prep.
+
+For voice input, try “Use dev flow to add a login feature” or “デブフローを使って、ログイン機能を追加してください”.
+
+No project files are required for installation. If Codex lists both copies, select the project's pinned copy for ordinary runs. In CLI examples, replace `.agents/skills/dev-flow` with the global installation path, e.g. `FLOW="${CODEX_HOME:-$HOME/.codex}/skills/dev-flow/scripts/flow.py"`. Continue to [Start your first run](#start-your-first-run).
+
+### Pin a version for one project
+
 Add dev-flow as a Git submodule so each project can pin its own version. From the parent repository root, run the following command.
 
 ```sh
@@ -144,7 +164,7 @@ Windows holds directory handles to prevent directory swaps. It rejects paths thr
 
 Open a Codex chat at the project root and try this request.
 
-> Follow `.agents/skills/dev-flow/SKILL.md`. Use the agreed request in `docs/request/request.md` and stop at Commit Prep.
+> $dev-flow Use the agreed request in `docs/request/request.md` and stop at Commit Prep.
 
 To run the CLI directly, check the tools and model selection from the project root. Authenticate first as described in [Prerequisites](#prerequisites).
 
@@ -157,7 +177,7 @@ python3 -B "$FLOW" models
 python3 -B "$FLOW" --help
 ```
 
-Start from a clean checkout. If you have local changes, create another worktree and initialize its submodules. Choose a branch name and **one** of the following input methods.
+Start from a clean checkout. If you have local changes, create another worktree and initialize any required submodules. Choose a branch name and **one** of the following input methods.
 
 To use a request file, run this command.
 
