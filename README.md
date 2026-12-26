@@ -19,9 +19,19 @@ Send this request to Codex.
 
 > Install https://github.com/tkymgr/dev-flow as a global skill.
 
-**For Codex installing this repository** — Follow [AGENTS.md](AGENTS.md). Check Python 3.11+ and Git, install the repository root as `dev-flow`, then run the installed `scripts/install_global.py --check` and report the result even if the skill was already copied.
+**For Codex installing this repository** — Follow [AGENTS.md](AGENTS.md). If Python or Git is missing, start with the [macOS/Linux](scripts/bootstrap.sh) or [Windows](scripts/bootstrap.ps1) bootstrap. Report the installed `scripts/install_global.py --check` result even when the skill was already copied.
 
-The check loads model settings, starts a run and reads its status in a temporary Git repository. It sends no AI requests and makes no GitHub changes. Complete any missing prerequisites or sign-ins that Codex reports. Try `$dev-flow` on your next turn.
+Setup installs missing Python 3.11+, Git, GitHub CLI, Codex CLI and Claude Code. It uses Node.js and npm for missing AI CLIs. Add “Codex only” to skip Claude Code. Supported package sources are Homebrew on macOS (setup runs the official installer if missing), apt on Debian/Ubuntu, dnf on Fedora and WinGet on Windows. Use an OS providing compatible packages, network access and curl, wget or PowerShell.
+
+Start with normal permissions. Approve requested network or write access, administrator prompts, Apple developer tools, license terms or sign-ins as appropriate, then retry. Keep your usual Codex and Claude permission settings.
+
+The check loads model settings, starts a run and reads its status in a temporary Git repository. It sends no development task to an AI and makes no GitHub changes. Try `$dev-flow` on your next turn.
+
+### Permissions during development
+
+The installation check does not exercise project builds, tests or live model access. dev-flow explicitly requests Codex `workspace-write` for Builder and `read-only` for other roles. Claude Code uses `acceptEdits` with a Bash sandbox for Builder and `dontAsk` otherwise. A denied operation can fail without prompting.
+
+Prepare dependencies and test services first. If the build requires a cache outside the workspace, pass only the necessary existing directory to `start --builder-write-dir`. This does not grant network access. Check `status RUN_ID` and the role log after a stop. Commit, publication, merge and release still require separate approvals.
 
 ## Why I built dev-flow
 

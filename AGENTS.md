@@ -3,20 +3,56 @@
 Follow these steps only when the user asks to install this repository as a global skill.
 Do not start a development run in the user's project. Reply in the user's language.
 
-1. Locate Python 3.11+ (`python3`, `python` or Windows `py -3`) and run
-   `git --version`. If either is missing, report the prerequisite and how to install it.
-   Do not change system settings or install unrelated tools.
-2. Resolve the user skill directory as `$CODEX_HOME/skills/dev-flow`, defaulting to
-   `~/.codex/skills/dev-flow`. The repository root is the skill. Never install
-   individual roles. If the destination exists, including a dangling link, preserve it.
-   Verify a trusted existing dev-flow installation in place. If it is unrelated,
-   broken, or lacks the checker, report the conflict and ask before replacing it.
-3. For a fresh install use Codex's **skill-installer** helper with
-   `--repo tkymgr/dev-flow --path . --name dev-flow`. If it has already copied
-   this skill, continue directly to verification. If the helper is unavailable,
-   clone `https://github.com/tkymgr/dev-flow.git` into the absent destination
-   with `git clone`. Do not link a temporary checkout. For an explicitly requested
-   link to a permanent checkout, run `python3 scripts/install_global.py` there.
+1. Check the OS, Python 3.11+, Git, gh, Codex CLI and Claude Code. On macOS
+   and Linux include existing Homebrew bin directories and `~/.local/bin` in
+   the session PATH. An explicit Codex-only request omits Claude. A request
+   for verification only must never install packages.
+2. The destination is `$CODEX_HOME/skills/dev-flow` (default
+   `~/.codex/skills/dev-flow`). Preserve existing files and dangling links.
+   Check that any existing installation is trusted before executing its code.
+   Stop on conflicts. Never install roles separately or link a temporary folder.
+3. If prerequisites are missing, **complete setup even when Python and Git are
+   both absent**. Explain which packages will be installed. Use the following
+   standalone entry point from this repository. For a fresh install, download
+   to a temporary file over HTTPS, inspect it and run it. Do not pipe downloads
+   into a shell. Use the local script if already available in a trusted checkout.
+
+   macOS or Linux (use wget if curl is unavailable):
+
+   ```sh
+   (
+     set -e
+     file=$(mktemp)
+     trap 'rm -f "$file"' EXIT
+     url=https://raw.githubusercontent.com/tkymgr/dev-flow/main/scripts/bootstrap.sh
+     if command -v curl >/dev/null; then curl -fsSL "$url" -o "$file"
+     else wget -O "$file" "$url"; fi
+     sh "$file"
+   )
+   ```
+
+   Windows PowerShell:
+
+   ```powershell
+   $file = Join-Path ([IO.Path]::GetTempPath()) ("dev-flow-" + [guid]::NewGuid() + ".ps1")
+   try {
+       Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/tkymgr/dev-flow/main/scripts/bootstrap.ps1' -OutFile $file -ErrorAction Stop
+       & $file
+   } finally { Remove-Item -LiteralPath $file -ErrorAction SilentlyContinue }
+   ```
+
+   For Codex-only use `--codex-only` or `-CodexOnly`. The bootstrap installs
+   missing tools, calls the Codex skill-installer helper when available (otherwise
+   Git), then performs step 4. Require PASS. If approval, administrator access,
+   developer tools, license acceptance or sign-in are required, tell the user
+   what is blocked. Retry after approval. Never change execution policies,
+   disable sandboxing, request passwords in chat or enable unattended AI access.
+
+   After bootstrapping, refresh the session PATH (including the user npm prefix)
+   before checking authentication. If all prerequisites are present, use the **skill-installer** helper with
+   `--repo tkymgr/dev-flow --path . --name dev-flow` for a fresh install.
+   If unavailable, clone `https://github.com/tkymgr/dev-flow.git` into the
+   absent destination. For an existing trusted installation go to step 4.
 4. Run the installed checker with the selected interpreter. In a POSIX shell:
 
    ```sh

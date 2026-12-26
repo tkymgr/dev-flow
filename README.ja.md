@@ -18,9 +18,21 @@ dev-flow は、Git リポジトリでの開発を依頼の受付からリリー�
 
 > https://github.com/tkymgr/dev-flow をグローバルスキルとしてインストールしてください
 
-**インストールを担当する Codex へ**　[AGENTS.md](AGENTS.md) に従い、Python 3.11 以上と Git を確認し、リポジトリのルートを `dev-flow` として導入してください。コピー済みの場合も、導入先の `scripts/install_global.py --check` を実行し、結果を報告してください。
+**導入を担当する Codex へ**　[AGENTS.md](AGENTS.md) に従ってください。Python や Git がない場合も、[macOS・Linux 用](scripts/bootstrap.sh) または [Windows 用](scripts/bootstrap.ps1) のスクリプトから導入を開始できます。コピー済みでも `scripts/install_global.py --check` の結果を報告してください。
 
-一時 Git リポジトリでモデル設定の読み込み、ランの開始、状態の取得を確認します。実際の AI への依頼や GitHub への書き込みは行いません。必要なツールやログインが不足している場合は、案内に従って準備してください。次のターンで `$dev-flow` を呼び出せます。
+既定では Python 3.11 以上、Git、GitHub CLI、Codex CLI、Claude Code の不足分を導入します。AI 用 CLI がなければ Node.js と npm も使用します。Claude Code が不要なら依頼に「Codex のみで」を追加してください。
+
+macOS は Homebrew（なければ公式インストーラーを実行）、Debian・Ubuntu は apt、Fedora は dnf、Windows は WinGet を使います。対応するバージョンを配布している OS とネットワーク接続が必要です。初回取得には curl、wget または PowerShell を使います。
+
+通常の権限で開始できます。ネットワークや書き込みの許可、管理者認証、Apple の開発ツール、利用規約への同意、各サービスへのログインが必要な場合は、案内に従ってから再度依頼してください。フルアクセスや Claude の権限確認の無効化は不要です。
+
+一時 Git リポジトリでモデル設定の読み込み、ランの開始、状態の取得を確認します。AI に開発作業を依頼したり GitHub に書き込んだりはしません。次のターンから `$dev-flow` を試せます。
+
+### 開発中に権限で止まる場合
+
+導入テストはプロジェクト固有のビルドやテスト、モデルへのアクセス権を検証しません。親の設定にかかわらず、dev-flow は Codex の実装担当に `workspace-write`、その他の工程に `read-only` を指定します。Claude Code では実装担当に `acceptEdits` と Bash サンドボックス、その他に `dontAsk` を指定します。許可されない操作は確認画面が出ずに失敗する場合もあります。
+
+依存関係の取得やテスト用サービスを事前に準備し、作業領域外のキャッシュへの書き込みが必要なら、新規ランの `start` に `--builder-write-dir` で必要な既存ディレクトリだけを指定します。これでネットワーク権限は変わりません。停止時は `status RUN_ID` と工程ログを確認してください。コミット・公開・マージ・リリースは引き続き個別の承認が必要です。
 
 ## 開発の想い
 
