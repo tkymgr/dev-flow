@@ -40,7 +40,7 @@ $ErrorActionPreference = 'Stop'
 $sid = [Security.Principal.SecurityIdentifier]
 $me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 $trusted = @($me, 'S-1-5-18', 'S-1-5-32-544')
-$acl = Get-Acl -LiteralPath $env:DEV_FLOW_CHECK_DIRECTORY
+$acl = [IO.Directory]::GetAccessControl($env:DEV_FLOW_CHECK_DIRECTORY)
 if ($acl.GetOwner($sid).Value -notin $trusted) {exit 1}
 $rights = [Security.AccessControl.FileSystemRights]'Write,Delete,DeleteSubdirectoriesAndFiles,ChangePermissions,TakeOwnership'
 foreach ($ace in $acl.GetAccessRules($true,$true,$sid)) {
