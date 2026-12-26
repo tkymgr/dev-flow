@@ -25,6 +25,8 @@ def run(*args, cwd, env, success=True):
 
 def setup(base, native):
     home = base / "codex 日本語"
+    home.mkdir(mode=0o700)
+    subprocess.run(["icacls.exe", str(home)], check=True)
     skill = home / "skills/dev-flow"
     repo = base / "example repo"
     repo.mkdir()

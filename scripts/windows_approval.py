@@ -41,11 +41,20 @@ $sid = [Security.Principal.SecurityIdentifier]
 $me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 $trusted = @($me, 'S-1-5-18', 'S-1-5-32-544')
 $acl = [IO.Directory]::GetAccessControl($env:DEV_FLOW_CHECK_DIRECTORY)
-if ($acl.GetOwner($sid).Value -notin $trusted) {exit 1}
+if ($acl.GetOwner($sid).Value -notin $trusted) {
+    [Console]::Error.WriteLine('The owner is not the current user, Administrators or SYSTEM.')
+    exit 1
+}
 $rights = [Security.AccessControl.FileSystemRights]'Write,Delete,DeleteSubdirectoriesAndFiles,ChangePermissions,TakeOwnership'
 foreach ($ace in $acl.GetAccessRules($true,$true,$sid)) {
+    # CREATOR OWNER in an inherit-only entry grants rights to the creator of a new child.
+    if ($ace.IdentityReference.Value -eq 'S-1-3-0' -and
+        ($ace.PropagationFlags -band [Security.AccessControl.PropagationFlags]::InheritOnly)) {continue}
     if ($ace.AccessControlType -eq 'Allow' -and ($ace.FileSystemRights -band $rights) -and
-        $ace.IdentityReference.Value -notin $trusted) {exit 1}
+        $ace.IdentityReference.Value -notin $trusted) {
+        [Console]::Error.WriteLine('Additional write access detected: ' + $ace.FileSystemRights)
+        exit 1
+    }
 }
 exit 0
 """
