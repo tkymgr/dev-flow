@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import shlex
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -16,10 +17,19 @@ def require(ok, message):
         raise ValueError(message)
 
 
+def linked(path):
+    if os.name == "nt" and os.path.lexists(path):
+        return bool(path.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+    return path.is_symlink()
+
+
 def identity(root):
     git = root / ".git"
-    require(git.is_dir() and not git.is_symlink(), "Use a trusted Git checkout root with its own .git directory.")
-    return [str(root), git.stat().st_dev, git.stat().st_ino]
+    require(git.is_dir() and not linked(git), "Use a trusted Git checkout root with its own .git directory.")
+    info = git.stat()
+    require(info.st_ino and not (os.name == "nt" and str(root).startswith("\\\\")),
+            "Use a local checkout with stable filesystem identifiers.")
+    return [str(root), info.st_dev, info.st_ino]
 
 
 def locations(home, root):
@@ -35,7 +45,7 @@ def rule_text(prefix):
 
 def read_grant(home, root):
     folder, rule = locations(home, root)
-    require(not folder.is_symlink() and not rule.is_symlink(), "Unexpected link in dev-flow access settings.")
+    require(not linked(folder) and not linked(rule) and not linked(folder / "grant.json"), "Unexpected link in dev-flow access settings.")
     settings = json.loads((folder / "grant.json").read_text(encoding="utf-8"))
     require(settings["project"][0] == str(root) and rule.read_text(encoding="utf-8") == rule_text(settings["prefix"]),
             "Modified dev-flow access settings. Inspect them before proceeding.")
@@ -48,6 +58,9 @@ def describe(home, root):
         return "No dev-flow approval for this project."
     settings = read_grant(home, root)
     require(settings["project"] == identity(root), "Checkout changed. Review the project again.")
+    if os.name == "nt":
+        from windows_approval import command_line
+        return command_line(settings["prefix"])
     return shlex.join(settings["prefix"])
 
 
@@ -62,25 +75,39 @@ def revoke(home, root):
 
 
 def approve(home, root, source):
-    require(os.name == "posix", "Project approval currently supports macOS and Linux.")
+    require(os.name in ("posix", "nt"), "Unsupported operating system.")
     project = identity(root)
     require(not home.is_relative_to(root), "CODEX_HOME must be outside the approved worktree.")
     folder, rule = locations(home, root)
-    for directory in (folder.parent, rule.parent):
+    for directory in (home, folder.parent, rule.parent):
         directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-        require(not directory.is_symlink() and directory.stat().st_uid == os.getuid()
-                and not directory.stat().st_mode & 0o022, f"Unsafe settings directory: {directory}")
+        require(not linked(directory), f"Unexpected link: {directory}")
+        if os.name == "nt":
+            from windows_approval import verify_directory
+            verify_directory(directory)
+        else:
+            require(directory.stat().st_uid == os.getuid() and not directory.stat().st_mode & 0o022,
+                    f"Unsafe settings directory: {directory}")
     if folder.exists() or rule.exists():
         return describe(home, root)
     for path in (folder, rule):
-        require(not path.is_symlink(), f"Unexpected symlink: {path}")
+        require(not linked(path), f"Unexpected symlink: {path}")
     search = [p for p in os.get_exec_path() if os.path.isabs(p) and not Path(p).resolve().is_relative_to(root)]
     path = os.pathsep.join(search)
-    codex = shutil.which("codex", path=path)
-    require(codex, "Codex CLI is required for project approval.")
+    if os.name == "nt":
+        from operations import provider_command
+        codex = provider_command(["codex"], search=search)
+    else:
+        codex = [shutil.which("codex", path=path)]
+        require(codex[0], "Codex CLI is required for project approval.")
     python = str(Path(sys.executable).resolve())
     require(not Path(python).is_relative_to(root), "Use Python outside the project.")
-    prefix = [python, "-I", "-S", "-B", str(folder / "scripts/project_access.py"), "prepare"]
+    prefix = [python, "-I", "-S", "-B"]
+    if os.name == "nt":
+        from windows_approval import python_path
+        prefix[0] = python_path(Path(python))
+        prefix.extend(["-X", "utf8"])
+    prefix.extend([str(folder / "scripts/project_access.py"), "prepare"])
     settings = dict(project=project, prefix=prefix, path=path)
     with tempfile.TemporaryDirectory(dir=folder.parent) as temp:
         staging = Path(temp) / "snapshot"
@@ -94,7 +121,7 @@ def approve(home, root, source):
         (staging / "grant.json").write_text(json.dumps(settings), encoding="utf-8")
         candidate = Path(temp) / "candidate.rules"
         candidate.write_text(rule_text(prefix), encoding="utf-8")
-        result = subprocess.run([codex, "execpolicy", "check", "--rules", candidate, "--", *prefix,
+        result = subprocess.run([*codex, "execpolicy", "check", "--rules", candidate, "--", *prefix,
                                  "fix/example", "request.md"], check=True, capture_output=True, timeout=20)
         require(json.loads(result.stdout).get("decision") == "allow", "Codex rejected the command rule.")
         staging.rename(folder)
@@ -118,8 +145,9 @@ def prepare(argv):
     require(re.fullmatch(r"(feature|fix|chore)/[a-z0-9][a-z0-9-]{0,100}", branch), "Invalid branch.")
     if len(argv) == 3:
         file = Path(argv[2])
-        require(not file.is_absolute() and file.suffix == ".md" and not argv[2].startswith("-")
-                and ".." not in file.parts and ".git" not in file.parts and file.is_file()
+        require(not file.anchor and file.suffix == ".md" and not argv[2].startswith("-")
+                and (os.name != "nt" or (":" not in argv[2] and not file.is_reserved()))
+                and ".." not in file.parts and ".git" not in (part.lower() for part in file.parts) and file.is_file()
                 and file.resolve() == root / file, "Expected a project-local Markdown request.")
         text = file.read_text(encoding="utf-8")
     else:

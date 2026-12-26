@@ -62,14 +62,14 @@ def require(condition, message):
         raise RuntimeError(message)
 
 
-def provider_command(args):
+def provider_command(args, *, search=None):
     """Resolve native binaries or standard npm entry points without cmd.exe."""
     if os.name != "nt":
         return args
     name, *rest = args
     entries = {"codex": "@openai/codex/bin/codex.js", "claude": "@anthropic-ai/claude-code/cli.js"}
     require(name in entries, f"Unsupported provider: {name}")
-    paths = windows_paths()
+    paths = windows_paths() if search is None else [Path(item) for item in search]
     for directory in paths:
         exe = directory / (name + ".exe")
         if exe.is_file():

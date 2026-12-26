@@ -85,7 +85,7 @@ def main():
     try:
         verify(target)
     except BaseException:
-        if created and target.is_symlink() and target.readlink() == source:
+        if created and target.is_symlink() and target.samefile(source):
             target.unlink()
         raise
     if args.approve_project:

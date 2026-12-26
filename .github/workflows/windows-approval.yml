@@ -1,0 +1,34 @@
+name: Windows approval
+on:
+  push:
+    branches: [main, feature/windows-project-approval]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    env:
+      PYTHONUTF8: '1'
+      GIT_TERMINAL_PROMPT: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.14'
+      - name: Verify Windows rule, PowerShell and offline development run
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP "native-codex"
+          New-Item -ItemType Directory -Path $dir | Out-Null
+          npm install --prefix $dir --ignore-scripts --no-audit --no-fund @openai/codex@0.180.0-win32-x64
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $exe = (Get-ChildItem $dir -Recurse -Filter codex.exe | Select-Object -First 1).FullName
+          if (!$exe) { throw "Codex CLI not found" }
+          & $exe --version
+          python -B tests/windows_project_smoke.py $exe

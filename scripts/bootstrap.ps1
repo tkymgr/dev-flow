@@ -1,6 +1,6 @@
 # Standalone Windows entry point. No checkout, Python or Git required.
 [CmdletBinding()]
-param([switch]$CodexOnly)
+param([switch]$CodexOnly, [string]$ApproveProject)
 $ErrorActionPreference = 'Stop'
 if (-not $env:CODEX_HOME) { $env:CODEX_HOME = Join-Path $HOME '.codex' }
 $target = Join-Path $env:CODEX_HOME 'skills/dev-flow'
@@ -69,5 +69,9 @@ if (!$existing) {
         Invoke-Checked git.exe @('clone', '--depth', '1', 'https://github.com/tkymgr/dev-flow.git', $target)
     }
 }
-Invoke-Checked $python @('-B', $checker, '--check')
+$checkArgs = @('-B', $checker, '--check')
+if ($ApproveProject) {
+    $checkArgs += @('--approve-project', (Resolve-Path -LiteralPath $ApproveProject).ProviderPath)
+}
+Invoke-Checked $python $checkArgs
 if ($CodexOnly) { Write-Host "Use start --models `"$target/templates/models-codex.toml`"" }
