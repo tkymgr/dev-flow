@@ -199,6 +199,18 @@ A nonempty JSON `errors` list means exit code 1. Resolve those issues and retry.
 
 All three options also work with `start`. Match the planned `--models`, `--base`, `--max-retries` and `--builder-write-dir` options. Plain `preflight` skips login and write probes.
 
+### Run through Commit Prep in one invocation
+
+```sh
+python3 "$FLOW" start docs/request/request.md --branch feature/example --run
+```
+
+This includes `--require-ai --check-auth --probe-write`, creates a branch after preflight and runs in the foreground until `awaiting-commit`. Read diagnostics and the run ID on stderr, and the final state on stdout. If interrupted after startup, check `status` and resume the same ID with `run`.
+
+Review the `permissions` field in `preflight` for host and Builder writes, providers and project requirements. On macOS the write probe also tests whether Codex can start its own sandbox. If the host prevents this, request one-time approval for the exact invocation above, including the applicable options. It can run project tests and send code to AI providers. The host controls approval. No permissions are granted automatically.
+
+Automated roles can repair invalid reports twice in read-only mode. The run keeps original responses and repair history. Python copies test evidence from Builder. Changed snapshots, stop decisions, changed verdicts and missing verification remain subject to checks. Manual `record` validation is unchanged.
+
 ### Project requirements
 
 Optionally copy the [template](templates/preflight.toml) to the project's `docs/prompts/preflight.toml`. Include only requirements you need. Never put secrets in this file.

@@ -24,6 +24,8 @@ description: >-
 ## 開発前の診断
 
 - 新規の自動実行では、対象のクリーンな作業ツリーで `python3 flow.py preflight --branch BRANCH --require-ai --check-auth --probe-write` を実行する。モデル・ベース・再試行回数・追加書き込み先は予定する `start` と同じ引数を使う。認証確認には外部通信、一時ファイルの試験には書き込みが伴う。読み取り専用の診断依頼では後者 2 オプションを付けず、ランを作らない。
+- `permissions` で親の作業ツリー・Git 管理領域への書き込み、Builder の追加先、各 CLI の認証と通信、子サンドボックス起動をまとめて確認する。親の制約で実行できない場合は対象、ブランチ、送信先、実行範囲、停止点を示し、利用可能な正式な承認機能で `python3 flow.py start REQUEST --branch BRANCH --run` という具体的なコマンドの今回限りの実行をまとめて依頼する。モデルや追加先など確定したオプションも明示する。許可の恒久化や権限制約の迂回はしない。許可が得られない場合は停止する。作成のみ、診断のみ、専用更新には適用しない。
+- `--run` は同期で診断、開始、コミット準備まで行う。診断で拒否された場合はラン未作成。開始後は stderr の `run:` の ID で再開し、再度 start しない。形式補正は自動で最大2回行う。実質的な停止を形式補正で上書きしない。
 - `errors` があれば原因を解消して再診断する。`warnings` は実際のビルド・テスト手順と照合する。特に依存関係、キャッシュ、ネットワーク、サービス、バックグラウンド環境の違いを確認する。GitHub 公開だけに必要な認証不備で開発を止めない。
 - プロジェクトの `docs/prompts/preflight.toml` は要件の申告であり、権限追加の承認ではない。外部ディレクトリへの書き込みが必要なら用途と対象を確認し、許可された既存ディレクトリだけを `--builder-write-dir` で渡す。個人の認証情報を表示したり、サンドボックスや承認を無効化したりしない。[診断の詳細](README.ja.md#開発前の診断)
 
@@ -59,7 +61,7 @@ Windows では [PowerShell の更新手順](README.ja.md#windows-でのサブモ
 
 ### macOS ではバックグラウンド実行を標準にする
 
-Mac からでもスマホからでも、実行依頼では `start` 後に同じ ID で `run` まで進める。作成のみの依頼は `start` で止める。再開時も通常は `run` を使う。同期実行の指定があれば `run RUN_ID --foreground`、１工程だけの指定なら `run-role RUN_ID` を使う。従来の `background RUN_ID` も利用できる。Linux と Windows の `run` は同期実行。Windows では `python3` を `py -3` または Python 3.11 以上の `python` に読み替える。Windows のバックグラウンド実行には `background RUN_ID` を使う。Windows の Builder は Codex を使う。
+一回限りの許可で `start --run` を実行した場合を除き、Mac からでもスマホからでも、実行依頼では `start` 後に同じ ID で `run` まで進める。作成のみの依頼は `start` で止める。再開時も通常は `run` を使う。同期実行の指定があれば `run RUN_ID --foreground`、１工程だけの指定なら `run-role RUN_ID` を使う。従来の `background RUN_ID` も利用できる。Linux と Windows の `run` は同期実行。Windows では `python3` を `py -3` または Python 3.11 以上の `python` に読み替える。Windows のバックグラウンド実行には `background RUN_ID` を使う。Windows の Builder は Codex を使う。
 
 Mac を起動して GUI にログインし、利用する CLI に認証済みのユーザーで操作する。Git、選択した CLI とテスト用ツールが絶対パスの PATH エントリから見つかることを確認する。以下の `flow.py` はスキル内の `scripts/flow.py` に置き換える。
 

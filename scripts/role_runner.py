@@ -265,29 +265,33 @@ def run_cli(command, stdout, stderr, owner, prompt, timeout):
         return process.returncode
 
 
-def execute(folder, run, role, context="", owner=None):
+def execute(folder, run, role, context="", owner=None, *, repair=0):
     settings = run["model_settings"]
     selection = model_for(settings, role, run.get("difficulty"), run["retries"])
     levels = list(settings["difficulty"]["levels"])
     schema = output_schema(role, levels)
     prompt = make_prompt(folder, run, role, context, levels)
+    writable = role == "builder" and not repair
+    if repair:
+        prompt += ("\n今回の仕事は報告書の形式補正のみ。作業やテストを再実行せず、ファイルを編集しない。"
+                   "先の判定、難易度、結果、失敗や未確認事項を変えず、根拠がない場合は停止する。")
     with tempfile.TemporaryDirectory(prefix="dev-flow-role-") as scratch:
         output = Path(scratch) / "result.json"
         claude = selection["provider"] == "claude"
         images = run.get("images", []) if role in ("planner", "builder") else []
         if claude:
-            args = claude_args(role == "builder", bool(images))
+            args = claude_args(writable, bool(images))
             args.extend(("--json-schema", json.dumps(schema, ensure_ascii=False)))
             prompt = claude_input(folder, run, role, prompt, images)
         else:
             structure = Path(scratch) / "schema.json"
             structure.write_text(json.dumps(schema, ensure_ascii=False), encoding="utf-8")
-            sandbox = "workspace-write" if role == "builder" else "read-only"
+            sandbox = "workspace-write" if writable else "read-only"
             args = ["codex", "exec", "--sandbox", sandbox, "--json",
                     "--output-schema", str(structure), "--output-last-message", str(output)]
             for image in images:
                 args.extend(("--image", str(folder / image)))
-        if role == "builder":
+        if writable:
             if run.get("submodule"):
                 layout(run)
             for directory in run.get("builder_write_dirs", []):
@@ -298,6 +302,8 @@ def execute(folder, run, role, context="", owner=None):
         log_path = folder / f"{role}-{run['attempt']}.log"
         if owner and log_path.exists():
             log_path = folder / f"{role}-{run['attempt']}-{owner.generation}.log"
+        if repair:
+            log_path = log_path.with_suffix(f".repair-{repair}.log")
         timeout = run.get("role_timeout") or None
         started = time.monotonic()
         while True:

@@ -36,7 +36,11 @@ def instructions(role, version=1):
               "見出し名はこの表記を使い、番号の付加は可。各節に具体的な本文を書く。"
               "該当なしの場合はその理由を書く。停止・要修正時は根拠と次の対応を優先する。")
     if version >= 2:
-        if role in ("builder", "commit-prep"):
+        if role == "commit-prep":
+            prompt += ("\n「## テスト結果」の本文には {{BUILDER_TESTS}} の一行だけを書く。"
+                       "制御側が Builder の「### 変更前の確認」「### 変更後の自動テスト」を含む原文を挿入する。追加検証は独立した「## 追加検証」に書く。"
+                       "必ず「## テストケースと期待結果」を独立した節として記載する。")
+        elif role == "builder":
             fields = "、".join(f"「### {title}」（{'・'.join(labels)}）" for title, labels in EVIDENCE_FIELDS.items())
             prompt += (
                 f"\n「## テスト結果」に {fields} と「### 未確認事項」を置く。"
@@ -52,7 +56,7 @@ def instructions(role, version=1):
         elif role == "planner":
             prompt += "\n「テスト方針」で変更前、変更後の自動テスト、ソース比較、ブラウザ・実機の各確認と未確認の見込みを分けて計画する。"
         elif role == "reviewer":
-            prompt += "\n「テスト評価」で変更前後の自動テスト、ソース比較、ブラウザ・実機確認、未確認事項の証跡を照合する。"
+            prompt += "\n承認の場合は「## 判定」の直下を「承認。」で始める。「テスト評価」で変更前後の自動テスト、ソース比較、ブラウザ・実機確認、未確認事項の証跡を照合する。"
     return prompt
 
 
@@ -190,3 +194,34 @@ def validate_publication(folder, run, files, copy):
     missing.extend(path for path in files if f"`{path}`" not in file_list)
     if missing:
         raise ValueError("PR 本文に必要な項目がありません。" + "、".join(missing))
+
+
+def assemble_report(folder, run, role, decision, report):
+    """Normalize automated reports only. Keep the model's original response on disk."""
+    if role == "reviewer" and decision == "approve" and report.startswith("承認。"):
+        # Move an explicit verdict, never infer one from the structured decision alone.
+        body = section(report, "判定", outside_code=True)
+        if body and not re.search(r"承認|要修正|停止|却下|差し戻し|保留|見送り", body):
+            match = re.search(r"^##[ \t]+判定[ \t]*$", mask_code_blocks(report), re.M)
+            if match:
+                return (report[3:match.end()].strip() + "\n承認。" + report[match.end():]).strip()
+    if role != "commit-prep" or decision != "complete" or run.get("quality_version", 1) < 2:
+        return report
+    builder = (folder / run["artifacts"]["builder"]).read_text(encoding="utf-8")
+    source = test_results(builder, run["quality_version"])
+    if not source or missing_evidence(source):
+        raise RuntimeError("Builder の検証記録が不完全です。原本を確認してください。")
+    masked = mask_code_blocks(report)
+    headers = list(re.finditer(r"^##[ \t]+(?:\d+[.．][ \t]*)?テスト結果[ \t]*$", masked, re.M))
+    if len(headers) > 1:
+        raise ValueError("「## テスト結果」は一つだけにしてください。")
+    if not headers:
+        return report + "\n\n## テスト結果\n" + source
+    start = headers[0].end()
+    boundary = re.compile(r"^#{1,2}[ \t]+", re.M).search(masked, start)
+    end = boundary.start() if boundary else len(report)
+    extra = report[start:end].strip()
+    # Older prompts may include a copy. Preserve additional observations separately.
+    if extra and extra not in (source, "{{BUILDER_TESTS}}"):
+        source += "\n\n### Commit Prep の補足（Builder 原文とは別記）\n" + extra
+    return (report[:start] + "\n" + source + "\n\n" + report[end:]).strip()

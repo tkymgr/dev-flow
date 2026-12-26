@@ -4,6 +4,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import tomllib
 
@@ -71,6 +72,23 @@ def auth_status(cmd):
         except (OSError, subprocess.TimeoutExpired):
             return "unverified"
         return "ok" if not result.returncode else "unverified"
+
+
+def mac_sandbox_probe():
+    """An outer Seatbelt policy may prevent even read-only child commands."""
+    binary = shutil.which("codex")
+    if not binary or Path(binary).resolve().is_relative_to(Path.cwd()):
+        return "unverified"
+    with tempfile.TemporaryDirectory() as cwd:
+        try:
+            result = subprocess.run(
+                [str(Path(binary).absolute()), "sandbox", "-c", 'sandbox_mode="read-only"', "--", "/usr/bin/true"],
+                cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=10)
+        except (OSError, subprocess.TimeoutExpired):
+            return "unverified"
+    if result.returncode == 0:
+        return "ok"
+    return "denied" if b"sandbox_apply" in result.stderr else "unverified"
 
 
 def check_git(args, errors):
@@ -192,8 +210,28 @@ def diagnose(settings, args, directory):
                 issues.append(f"{name} の認証を確認できません。ログイン状態を確認してください。")
         else:
             auth[name] = "not_checked"
+    sandbox = "not_checked"
+    if sys.platform == "darwin" and args.probe_write and "codex" in providers:
+        sandbox = mac_sandbox_probe()
+        if sandbox == "denied":
+            errors.append("macOS が子 Codex のサンドボックス起動を拒否しました。"
+                          "実行内容を確認し、start --run の一回分だけ親の実行許可を取得してください。")
+        elif sandbox != "ok":
+            warnings.append("子 Codex のサンドボックスを事前確認できませんでした。")
     git_dir = check_git(args, errors)
     probes = check_paths(config, args, directory, git_dir, errors)
+    # Describe scope for the host's permission dialog. Never grant paths from project data.
+    locations = [Path.cwd(), git_dir, directory.parent,
+                 *(Path(d).expanduser().resolve() for d in args.builder_write_dir)]
+    permissions = dict(
+        host_write=list(dict.fromkeys(map(str, locations))),
+        builder_write=[str(Path.cwd()), *map(str, locations[3:])],
+        requested_write=config.get("write_dirs", []),
+        auth_and_api=providers, project_network=config.get("network", False),
+        child_sandbox=sandbox,
+        stop_before="commit",
+    )
     return dict(ready=not errors, errors=errors, warnings=warnings, providers=providers,
+                permissions=permissions,
                 builders=builders, auth=auth, manifests=manifests, write_probes=probes,
                 config=str(CONFIG) if config else None)

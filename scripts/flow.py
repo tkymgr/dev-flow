@@ -22,7 +22,7 @@ from operations import command, git, require, save
 from merger import merge
 from artifact_review import MAX_REVIEWS, audit, fingerprint, materials
 from publication import render
-from quality import missing_publication_evidence, validate, validate_handoff, validate_publication
+from quality import assemble_report, missing_publication_evidence, validate, validate_handoff, validate_publication
 from role_runner import AI_ROLES, ROLES, execute, load_models, model_for
 
 RECORDABLE_ROLES = ROLES[:-1]
@@ -129,6 +129,10 @@ def start(directory, args):
     return folder, run
 
 
+class ReportError(ValueError):
+    """Only errors in the generated document are eligible for repair."""
+
+
 def record(folder, run, args, owner=None):
     check_checkout(run)
     role = args.role
@@ -137,9 +141,14 @@ def record(folder, run, args, owner=None):
     require(report, "The role report is empty.")
     require(role == "reviewer" or args.verdict is None,
             "Only Reviewer accepts a verdict.")
-    if run.get("quality_version"):
-        validate(role, report, args.verdict, run.get("quality_version", 1))
-        validate_handoff(folder, run, role, report)
+    try:
+        if owner:
+            report = assemble_report(folder, run, role, args.verdict or "complete", report)
+        if run.get("quality_version"):
+            validate(role, report, args.verdict, run.get("quality_version", 1))
+            validate_handoff(folder, run, role, report)
+    except ValueError as error:
+        raise ReportError(str(error)) from error
     if role == "builder":
         run["tree"] = checked_snapshot(run)
         require(run["tree"] != git("rev-parse", "HEAD^{tree}"), "Builder produced no Git changes.")
@@ -183,8 +192,10 @@ def record(folder, run, args, owner=None):
         save_notice(owner.persist if owner else save, folder, run, kind, key)
 
 
-def execute_role(folder, run, role, context="", owner=None, *, persist=None):
-    response, selection = execute(folder, run, role, context, owner)
+def execute_role(folder, run, role, context="", owner=None, *, persist=None, repair=0):
+    response, selection = execute(folder, run, role, context, owner, repair=repair)
+    if repair:
+        selection["report_repair"] = repair
     if owner:
         owner.check()
     run.setdefault("role_models", []).append({"role": role, "attempt": run["attempt"],
@@ -193,6 +204,8 @@ def execute_role(folder, run, role, context="", owner=None, *, persist=None):
     report = folder / f"{role}-{run['attempt']}.response.md"
     if report.exists() and owner:
         report = folder / f"{role}-{run['attempt']}-{owner.generation}.response.md"
+    if repair:
+        report = report.with_suffix(f".repair-{repair}.md")
     report.write_text(response["report"].strip() + "\n", encoding="utf-8")
     blocked = response["decision"] == "stop" and role != "reviewer"
     if blocked:
@@ -228,14 +241,32 @@ def run_role(folder, run, args, owner):
         context += "\n既存差分と前回報告を確認し、停止理由を解消できた場合は報告を補完してください。\n"
         context += (folder / run["blocked_report"]).read_text(encoding='utf-8')
     response, report = execute_role(folder, run, role, context, owner)
-    try:
-        record(folder, run, argparse.Namespace(role=role, report=report,
-                                               difficulty=response.get("difficulty"),
-                                               verdict=response["decision"] if role == "reviewer" else None), owner)
-    except ValueError as error:
-        run.update(blocked_report=report.name, report_error=str(error))
-        owner.publish(run)
-        raise jobs.Blocked(str(error)) from error
+    original = response["decision"], response.get("difficulty")
+    for repair in range(3):
+        try:
+            record(folder, run, argparse.Namespace(role=role, report=report,
+                                                   difficulty=response.get("difficulty"),
+                                                   verdict=response["decision"] if role == "reviewer" else None), owner)
+            return
+        except ReportError as error:
+            run.update(blocked_report=report.name, report_error=str(error))
+            owner.publish(run)
+            if repair == 2:
+                raise jobs.Blocked(str(error)) from error
+        check_checkout(run)
+        before = checked_snapshot(run)
+        if role in ("reviewer", "commit-prep"):
+            require(before == run["tree"], "The changes differ from Builder's recorded snapshot.")
+        correction = (f"{context}\n報告書の不足: {run['report_error']}\n"
+                      f"元の判定と難易度: {original}\n前回の報告書:\n{response['report']}")
+        print(f"{role}: report repair {repair + 1}/2", file=sys.stderr, flush=True)
+        response, report = execute_role(folder, run, role, correction, owner, repair=repair + 1)
+        check_checkout(run)
+        require(checked_snapshot(run) == before, "報告書の補正中に差分が変更されました。")
+        if (response["decision"], response.get("difficulty")) != original:
+            run.update(blocked_report=report.name, report_error="補正中に判定または難易度が変わりました。")
+            owner.publish(run)
+            raise jobs.Blocked(run["report_error"])
 
 
 def replan(folder, run, args):
@@ -526,6 +557,8 @@ def parser():
         target.add_argument("--probe-write", action="store_true",
                             help="Create and remove a temporary file in the root and explicit Builder directories.")
         target.add_argument("--require-ai", action="store_true", help="Require AI tools for automated roles.")
+    create.add_argument("--run", dest="start_and_run", action="store_true",
+                        help="Preflight, start and run in the foreground through Commit Prep.")
     create.add_argument("request", nargs="?", help="Request file (default: docs/request/request.md).")
     create.add_argument("--text", help="Use an inline request instead of a request file.")
     create.add_argument("--branch", required=True,
@@ -726,6 +759,14 @@ def main():
         else:
             show(jobs.listing(directory, args.command == "handoff"))
         return
+    combined = args.command == "start" and args.start_and_run
+    if combined:
+        args.require_ai = args.check_auth = args.probe_write = True
+        report = preflight.diagnose(load_models(args.models), args, directory)
+        print(json.dumps(report, ensure_ascii=False), file=sys.stderr, flush=True)
+        require(report["ready"], "事前診断に失敗しました。ランは開始していません。")
+        # start rechecks the checkout under the lock without repeating external calls.
+        args.check_auth = args.probe_write = False
     directory.mkdir(exist_ok=True)
     # Legacy writers take LOCK_EX. New workers share this lock and serialize
     # repository mutations separately from per-run state updates.
@@ -738,7 +779,10 @@ def main():
                 print(jobs.stop(folder, jobs.read(folder), args.generation))
             return
         with jobs.transaction(directory):
-            mutate(directory, args)
+            folder = mutate(directory, args)
+        if combined:
+            print(f"run: {folder.name}", file=sys.stderr, flush=True)
+            return run_jobs(directory, folder, argparse.Namespace(command="run", context=None))
 
 
 def mutate(directory, args):
@@ -770,6 +814,8 @@ def mutate(directory, args):
     if args.command == "start":
         jobs.guard(directory, trees)
         folder, run = start(directory, args)
+        if args.start_and_run:
+            return folder
     else:
         folder = directory / args.run
         run = jobs.read(folder)
