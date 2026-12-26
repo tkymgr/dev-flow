@@ -13,6 +13,16 @@ dev-flow is a Python CLI that guides a change through a Git repository, from the
 
 These language links switch the documentation. Role instructions, validation labels, and some CLI messages remain in Japanese.
 
+## Ask Codex to install dev-flow
+
+Send this request to Codex.
+
+> Install https://github.com/tkymgr/dev-flow as a global skill.
+
+**For Codex installing this repository** — Follow [AGENTS.md](AGENTS.md). Check Python 3.11+ and Git, install the repository root as `dev-flow`, then run the installed `scripts/install_global.py --check` and report the result even if the skill was already copied.
+
+The check loads model settings, starts a run and reads its status in a temporary Git repository. It sends no AI requests and makes no GitHub changes. Complete any missing prerequisites or sign-ins that Codex reports. Try `$dev-flow` on your next turn.
+
 ## Why I built dev-flow
 
 I wanted to make AI-assisted development easier to try and take some of the routine work off developers’ hands.

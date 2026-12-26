@@ -3,10 +3,13 @@ name: dev-flow
 description: >-
   「デブフローを使って」「dev-flow で」「DevFlow を使って」など、音声入力やチャットでこのスキルを指定した開発依頼に使う。
   Use when asked to use dev-flow, dev flow, or DevFlow for a development task, including dictated requests.
+  dev-flow のグローバル導入と導入後の動作確認にも使う。
   Git リポジトリで、合意済みのチャットの依頼や依頼書を起点に受付・計画・実装・独立レビュー・コミット準備・承認後の GitHub 公開、選択した AI による第三者レビュー、PR マージ、タグ付けと GitHub Release の作成を進める。開発フローの開始・再開や、ラン ID を指定した承認に使う。
 ---
 
 # dev-flow
+
+グローバル導入・導入確認の依頼では [AGENTS.md](AGENTS.md) の手順を使う。導入済みの場合も `scripts/install_global.py --check` を実行し、対象プロジェクトで開発ランを開始しない。
 
 [dev-flow の全体像と承認のタイミング](docs/dev-flow-overview.ja.md)
 
